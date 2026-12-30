@@ -1,0 +1,146 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GTEHOST | Iniciar Sesión</title>
+    <link rel="icon" type="image/x-icon" href="{% static 'dashboard/assets/imgs/favicon.ico' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        panel: {
+                            dark: '#09090b',
+                            card: '#141418',
+                            accent: '#8b5cf6',
+                            accentHover: '#7c3aed',
+                            red: '#ef4444',
+                            green: '#22c55e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .bg-grid {
+            background-image:
+                linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center bg-panel-dark bg-grid font-sans antialiased text-white relative overflow-hidden p-4">
+
+    <!-- Luces ambientales -->
+    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[620px] h-[620px] bg-panel-accent/15 rounded-full blur-[140px] pointer-events-none"></div>
+    <div class="absolute -bottom-32 -right-32 w-[360px] h-[360px] bg-purple-900/20 rounded-full blur-[110px] pointer-events-none"></div>
+
+    <div class="w-full max-w-md relative z-10">
+        <!-- Badge superior -->
+        <div class="flex justify-center mb-6">
+            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-[11px] font-mono text-zinc-400">
+                <span class="w-2 h-2 rounded-full bg-panel-green animate-pulse"></span>
+                PANEL DE CONTROL • MINECRAFT CLOUD
+            </span>
+        </div>
+
+        <div class="p-8 bg-panel-card/90 backdrop-blur-xl border border-white/[0.08] rounded-2xl shadow-[0_20px_60px_rgba(0,0,0,0.65)]">
+            <div class="text-center mb-8">
+                <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-panel-accent to-purple-700 flex items-center justify-center shadow-[0_0_30px_rgba(139,92,246,0.45)] ring-1 ring-white/20">
+                    <i class="fa-solid fa-cube text-white text-2xl"></i>
+                </div>
+                <h1 class="text-3xl font-extrabold tracking-widest text-white">
+                    GTE<span class="text-panel-accent">HOST</span>
+                </h1>
+                <p class="text-zinc-500 text-xs mt-1.5 uppercase tracking-[0.2em] font-semibold">
+                    Acceso Administrativo
+                </p>
+            </div>
+
+            <form method="POST" action="{% url 'hall' %}" class="space-y-5">
+                {% csrf_token %}
+
+                {% if error %}
+                <div class="bg-panel-red/10 border border-panel-red/30 text-panel-red px-4 py-3 rounded-xl text-xs font-semibold flex items-center gap-2.5">
+                    <i class="fa-solid fa-triangle-exclamation text-sm"></i>
+                    <span>{{ error }}</span>
+                </div>
+                {% endif %}
+
+                <div>
+                    <label class="block text-[11px] font-semibold text-zinc-400 mb-2 uppercase tracking-wider">Usuario</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-user absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 text-sm"></i>
+                        <input
+                            type="text"
+                            name="username"
+                            required
+                            autofocus
+                            autocomplete="username"
+                            class="w-full bg-black/50 border border-white/10 rounded-xl py-3 pl-10 pr-4 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-panel-accent focus:ring-2 focus:ring-panel-accent/20 transition-all"
+                            placeholder="Tu usuario administrador">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-semibold text-zinc-400 mb-2 uppercase tracking-wider">Contraseña</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 text-sm"></i>
+                        <input
+                            id="password-input"
+                            type="password"
+                            name="password"
+                            required
+                            autocomplete="current-password"
+                            class="w-full bg-black/50 border border-white/10 rounded-xl py-3 pl-10 pr-11 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-panel-accent focus:ring-2 focus:ring-panel-accent/20 transition-all"
+                            placeholder="••••••••••••">
+                        <button
+                            type="button"
+                            id="toggle-pass"
+                            class="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 p-1 transition-colors"
+                            title="Mostrar u ocultar contraseña">
+                            <i class="fa-regular fa-eye text-sm"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button
+                    type="submit"
+                    class="w-full bg-panel-accent hover:bg-panel-accentHover active:scale-[0.99] text-white font-semibold py-3.5 px-4 rounded-xl transition-all shadow-[0_0_24px_rgba(139,92,246,0.35)] hover:shadow-[0_0_32px_rgba(139,92,246,0.55)] flex justify-center items-center gap-2.5 text-sm mt-2">
+                    <span>Entrar al Panel</span>
+                    <i class="fa-solid fa-arrow-right text-xs"></i>
+                </button>
+            </form>
+        </div>
+
+        <p class="text-center text-[11px] text-zinc-600 mt-6 font-mono">
+            GTEHOST v2.0 • Infraestructura Propia
+        </p>
+    </div>
+
+    <script>
+        const toggleBtn = document.getElementById('toggle-pass');
+        const passInput = document.getElementById('password-input');
+        toggleBtn.addEventListener('click', () => {
+            const isPass = passInput.type === 'password';
+            passInput.type = isPass ? 'text' : 'password';
+            toggleBtn.innerHTML = isPass
+                ? '<i class="fa-regular fa-eye-slash text-sm"></i>'
+                : '<i class="fa-regular fa-eye text-sm"></i>';
+        });
+    </script>
+</body>
+</html>

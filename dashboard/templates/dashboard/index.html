@@ -1,0 +1,1704 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GTEHOST | {{ server.name }}</title>
+    <link rel="icon" type="image/x-icon" href="{% static 'dashboard/assets/imgs/favicon.ico' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        panel: {
+                            dark: '#09090b',
+                            sidebar: '#101014',
+                            card: '#16161b',
+                            accent: '#8b5cf6',
+                            accentHover: '#7c3aed',
+                            red: '#ef4444',
+                            green: '#22c55e',
+                            yellow: '#eab308',
+                            blue: '#3b82f6',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #09090b; }
+        ::-webkit-scrollbar-thumb { background: #27272a; border-radius: 999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3f3f46; }
+
+        @keyframes statusPulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.92); }
+        }
+        .status-pulse { animation: statusPulse 2s ease-in-out infinite; }
+
+        .btn-power-on { box-shadow: 0 0 22px rgba(34, 197, 94, 0.25); }
+        .btn-power-off { box-shadow: 0 0 22px rgba(239, 68, 68, 0.25); }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden bg-panel-dark font-sans antialiased text-white">
+
+    <!-- ═══════════════ TOPBAR ═══════════════ -->
+    <header class="fixed top-0 w-full h-14 bg-panel-dark/90 backdrop-blur-xl flex items-center justify-between px-4 lg:px-5 z-50 border-b border-white/[0.07]">
+        <div class="flex items-center gap-3">
+            <button id="btn-mobile-menu" class="lg:hidden text-zinc-400 hover:text-white p-2 rounded-lg hover:bg-white/5">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+            <a href="{% url 'servidores' %}" class="flex items-center gap-2.5">
+                <div class="w-8 h-8 bg-gradient-to-br from-panel-accent to-purple-700 rounded-lg flex items-center justify-center shadow-[0_0_16px_rgba(139,92,246,0.45)] ring-1 ring-white/20">
+                    <i class="fa-solid fa-cube text-white text-xs"></i>
+                </div>
+                <span class="text-base font-extrabold tracking-widest text-white">GTE<span class="text-panel-accent">HOST</span></span>
+            </a>
+            <span class="hidden sm:inline-block text-zinc-700">/</span>
+            <span id="topbar-server-name" class="hidden sm:inline-block text-xs font-mono font-semibold text-zinc-300">{{ server.name }}</span>
+            <span id="mode-pill" class="hidden md:inline-flex items-center gap-1.5 text-[10px] font-mono px-2.5 py-0.5 rounded-full {% if server.use_remote_agent %}bg-panel-green/15 text-panel-green border border-panel-green/25{% else %}bg-panel-accent/15 text-panel-accent border border-panel-accent/25{% endif %}">
+                <i class="fa-solid {% if server.use_remote_agent %}fa-microchip{% else %}fa-flask{% endif %}"></i>
+                <span id="mode-pill-text">{% if server.use_remote_agent %}AGENTE REAL{% else %}MODO LOCAL{% endif %}</span>
+            </span>
+        </div>
+
+        <div class="flex items-center gap-3 sm:gap-4">
+            <a href="{% url 'servidores' %}" class="text-zinc-400 hover:text-white transition-colors text-xs font-medium flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-white/5">
+                <i class="fa-solid fa-layer-group"></i>
+                <span class="hidden md:inline">Servidores</span>
+            </a>
+            <div class="h-5 w-px bg-white/10"></div>
+            <div class="flex items-center gap-2.5">
+                <div class="text-right hidden sm:block">
+                    <div class="text-xs font-semibold text-white leading-tight">{{ request.user.username }}</div>
+                    <a href="{% url 'salir' %}" class="text-[10px] text-zinc-500 hover:text-panel-red transition-colors">
+                        <i class="fa-solid fa-arrow-right-from-bracket"></i> Salir
+                    </a>
+                </div>
+                <div class="w-8 h-8 bg-gradient-to-br from-panel-accent to-purple-800 rounded-full flex items-center justify-center text-white text-xs font-bold ring-1 ring-white/20">
+                    {{ request.user.username|first|upper }}
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Backdrop mobile -->
+    <div id="sidebar-backdrop" class="fixed inset-0 bg-black/70 z-30 hidden lg:hidden"></div>
+
+    <!-- ═══════════════ SIDEBAR ═══════════════ -->
+    <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 w-60 bg-panel-sidebar h-full pt-14 flex flex-col z-40 shrink-0 border-r border-white/[0.06] -translate-x-full lg:translate-x-0 transition-transform duration-200">
+        <!-- Selector rápido de servidor -->
+        <div class="p-4 border-b border-white/[0.06]">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-panel-card rounded-xl flex items-center justify-center border border-white/[0.08] shrink-0">
+                    <i class="fa-solid fa-server text-panel-accent"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div id="sidebar-server-name" class="font-bold text-sm text-white truncate">{{ server.name }}</div>
+                    <div class="flex items-center gap-1.5 mt-0.5">
+                        <span id="sidebar-status-dot" class="w-2 h-2 rounded-full bg-zinc-600 status-pulse"></span>
+                        <span id="sidebar-status-text" class="text-[11px] text-zinc-500 font-medium">Consultando...</span>
+                    </div>
+                </div>
+            </div>
+            {% if servidores|length > 1 %}
+            <select onchange="if(this.value) window.location.href=this.value;" class="mt-3 w-full bg-black/50 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-300 font-mono focus:outline-none focus:border-panel-accent">
+                {% for s in servidores %}
+                <option value="{% url 'panel_server' s.id %}" {% if s.id == server.id %}selected{% endif %}>{{ s.name }} ({{ s.software }})</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+        </div>
+
+        <!-- Navegación -->
+        <nav class="flex-1 overflow-y-auto py-3 px-2.5 space-y-1">
+            <div class="px-3 pb-1 text-[10px] text-zinc-600 font-bold uppercase tracking-widest">Gestión</div>
+            <a href="#" data-section="servidor" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                <i class="fa-solid fa-gauge-high w-5 text-center"></i> Servidor
+            </a>
+            {% if is_admin %}
+            <a href="#" data-section="consola" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                <i class="fa-solid fa-terminal w-5 text-center"></i> Consola
+            </a>
+            {% endif %}
+            <a href="#" data-section="jugadores" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                <i class="fa-solid fa-users w-5 text-center"></i> Jugadores
+                <span id="players-badge" class="ml-auto bg-panel-accent/20 text-panel-accent text-[10px] font-mono font-bold px-2 py-0.5 rounded-full">0</span>
+            </a>
+
+            {% if is_admin %}
+            <a href="#" data-section="configuracion" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                <i class="fa-solid fa-sliders w-5 text-center"></i> Configuración
+            </a>
+
+            <div class="pt-4 pb-1 px-3 text-[10px] text-zinc-600 font-bold uppercase tracking-widest">Sistema</div>
+            <a href="#" data-section="archivos" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                <i class="fa-solid fa-folder-open w-5 text-center"></i> Archivos
+            </a>
+            <a href="#" data-section="addons" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                <i class="fa-solid fa-puzzle-piece w-5 text-center"></i> Mods / Plugins
+            </a>
+            <a href="#" data-section="eventos" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                <i class="fa-solid fa-wand-magic-sparkles w-5 text-center"></i> Eventos &amp; Progresión
+            </a>
+            <a href="#" data-section="mundos" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                <i class="fa-solid fa-earth-americas w-5 text-center"></i> Mundos
+            </a>
+            <a href="#" data-section="respaldos" class="nav-link flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all">
+                <i class="fa-solid fa-clock-rotate-left w-5 text-center"></i> Respaldos
+            </a>
+            {% endif %}
+        </nav>
+
+        <!-- Footer sidebar -->
+        <div class="p-3.5 border-t border-white/[0.06] flex items-center justify-between text-[11px] text-zinc-500 font-mono">
+            <span>{{ server.software }} {{ server.version }}</span>
+            <span class="text-zinc-600">{% if is_admin %}Admin{% else %}Amigo{% endif %}</span>
+        </div>
+    </aside>
+
+    <!-- ═══════════════ CONTENIDO PRINCIPAL ═══════════════ -->
+    <main class="flex-1 h-full pt-14 bg-[#0b0b0f] overflow-y-auto relative">
+
+        <!-- Barra de estado superior -->
+        <div id="status-bar" class="sticky top-0 z-20 bg-panel-card/90 backdrop-blur-md border-b border-white/[0.07] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span id="status-icon" class="text-zinc-500"><i class="fa-solid fa-circle-question"></i></span>
+                <span id="status-text" class="text-xs sm:text-sm font-bold uppercase tracking-wider text-zinc-400">Consultando estado...</span>
+                <span class="hidden md:inline-block text-zinc-700">•</span>
+                <span class="hidden md:inline-flex items-center gap-1.5 text-xs font-mono text-zinc-400">
+                    <i class="fa-regular fa-clock text-panel-accent"></i>
+                    Uptime: <strong id="topbar-uptime" class="text-zinc-200">—</strong>
+                </span>
+            </div>
+            <div class="flex items-center gap-2">
+                <code id="quick-address" class="hidden sm:inline-block bg-black/50 border border-white/10 rounded-lg px-2.5 py-1 font-mono text-xs text-zinc-300">{{ server.address }}</code>
+                <button id="btn-refresh" class="text-zinc-400 hover:text-white transition-colors px-2.5 py-1.5 rounded-lg hover:bg-white/5 border border-white/[0.06] text-xs flex items-center gap-1.5" title="Refrescar telemetría">
+                    <i class="fa-solid fa-arrows-rotate"></i>
+                    <span class="hidden sm:inline">Actualizar</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Contenedor de Toasts -->
+        <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+        <!-- ══════ SECCIÓN 1: SERVIDOR ══════ -->
+        <section id="section-servidor" class="section-panel p-5 lg:p-6 space-y-6 max-w-7xl mx-auto">
+
+            <!-- Header control + dirección -->
+            <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+                <div class="xl:col-span-2 bg-panel-card border border-white/[0.07] rounded-2xl p-6 flex flex-col justify-between gap-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-lg font-bold text-white flex items-center gap-2">
+                                <span id="hero-server-name">{{ server.name }}</span>
+                                <span class="text-[11px] font-mono font-normal px-2 py-0.5 rounded bg-white/[0.05] text-zinc-400 border border-white/10">{{ server.node_id }}</span>
+                            </h2>
+                            <p class="text-xs text-zinc-500 mt-0.5">{{ server.motd }}</p>
+                        </div>
+                        <div class="flex items-center gap-2 text-xs font-mono text-zinc-400 bg-black/40 px-3 py-1.5 rounded-xl border border-white/[0.06]">
+                            <span>TPS:</span>
+                            <strong id="card-tps" class="text-panel-green">20.0</strong>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button id="btn-start" class="bg-panel-green hover:bg-green-600 disabled:opacity-50 text-white font-semibold px-5 py-2.5 rounded-xl flex items-center gap-2 transition-all btn-power-on text-sm">
+                            <i class="fa-solid fa-play"></i> Iniciar
+                        </button>
+                        <button id="btn-restart" class="bg-panel-yellow hover:bg-yellow-500 disabled:opacity-50 text-black font-semibold px-5 py-2.5 rounded-xl flex items-center gap-2 transition-all text-sm">
+                            <i class="fa-solid fa-rotate"></i> Reiniciar
+                        </button>
+                        <button id="btn-stop" class="bg-panel-red hover:bg-red-600 disabled:opacity-50 text-white font-semibold px-5 py-2.5 rounded-xl flex items-center gap-2 transition-all btn-power-off text-sm">
+                            <i class="fa-solid fa-stop"></i> Detener
+                        </button>
+                        {% if server.software != 'Vanilla' %}
+                        <a href="{% url 'download_modpack_zip' server.id %}" class="ml-auto bg-white/[0.06] hover:bg-panel-accent/20 text-zinc-200 hover:text-panel-accent border border-white/10 hover:border-panel-accent/40 font-semibold px-4 py-2.5 rounded-xl flex items-center gap-2 transition-all text-xs">
+                            <i class="fa-solid fa-file-zipper"></i> Descargar Pack (.zip)
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Dirección y software -->
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 flex flex-col justify-between gap-4">
+                    <div>
+                        <span class="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Dirección del Servidor</span>
+                        <div class="flex items-center gap-2 mt-2">
+                            <code id="server-address" class="flex-1 bg-black/50 border border-white/10 rounded-xl px-3.5 py-2.5 font-mono text-xs text-white truncate">{{ server.address }}</code>
+                            <button id="btn-copy" class="bg-panel-accent hover:bg-panel-accentHover text-white px-3.5 py-2.5 rounded-xl transition-colors text-xs font-semibold shrink-0" title="Copiar dirección">
+                                <i class="fa-solid fa-copy"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between pt-3 border-t border-white/[0.06]">
+                        <div>
+                            <div class="text-xs font-bold text-white">{{ server.software }}</div>
+                            <div class="text-[11px] text-zinc-500 font-mono">Minecraft {{ server.version }}</div>
+                        </div>
+                        <span class="bg-panel-accent/15 text-panel-accent text-[11px] font-semibold px-2.5 py-1 rounded-full border border-panel-accent/25">
+                            OpenJDK 21
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tarjetas de métricas con barras -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-5">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Estado</span>
+                        <i class="fa-solid fa-signal text-panel-accent"></i>
+                    </div>
+                    <div id="card-status" class="text-xl font-bold text-zinc-400">{{ estado_servidor }}</div>
+                    <div class="text-[11px] text-zinc-500 mt-2 font-mono">Uptime: <span id="card-uptime" class="text-zinc-300">—</span></div>
+                </div>
+
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-5">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Jugadores</span>
+                        <i class="fa-solid fa-users text-panel-blue"></i>
+                    </div>
+                    <div class="text-xl font-bold font-mono">
+                        <span id="card-players" class="text-white">{{ jugadores_online }}</span>
+                        <span class="text-zinc-600">/</span>
+                        <span id="card-players-max" class="text-zinc-500">{{ jugadores_maximos }}</span>
+                    </div>
+                    <div class="w-full bg-black/50 h-1.5 rounded-full mt-3 overflow-hidden">
+                        <div id="bar-players" class="bg-panel-blue h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-5">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Memoria RAM</span>
+                        <i class="fa-solid fa-memory text-panel-green"></i>
+                    </div>
+                    <div id="card-ram" class="text-lg font-bold font-mono text-white truncate">{{ ram_uso }}</div>
+                    <div class="w-full bg-black/50 h-1.5 rounded-full mt-3 overflow-hidden">
+                        <div id="bar-ram" class="bg-panel-green h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-5">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Uso de CPU</span>
+                        <i class="fa-solid fa-microchip text-panel-yellow"></i>
+                    </div>
+                    <div id="card-cpu" class="text-xl font-bold font-mono text-white">{{ cpu_uso }}</div>
+                    <div class="w-full bg-black/50 h-1.5 rounded-full mt-3 overflow-hidden">
+                        <div id="bar-cpu" class="bg-panel-yellow h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Gráfico en tiempo real -->
+            <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h3 class="text-sm font-bold text-white">Telemetría en Tiempo Real</h3>
+                        <p class="text-xs text-zinc-500">Consumo porcentual de CPU y RAM (actualización cada 5s)</p>
+                    </div>
+                    <div class="flex items-center gap-4 text-xs font-mono">
+                        <span class="flex items-center gap-1.5 text-zinc-300"><span class="w-2.5 h-2.5 rounded-full bg-panel-accent"></span> RAM %</span>
+                        <span class="flex items-center gap-1.5 text-zinc-300"><span class="w-2.5 h-2.5 rounded-full bg-panel-green"></span> CPU %</span>
+                    </div>
+                </div>
+                <div class="h-64 w-full">
+                    <canvas id="telemetry-chart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        {% if is_admin %}
+        <!-- ══════ SECCIÓN 2: CONSOLA (SOLO ADMIN) ══════ -->
+        <section id="section-consola" class="section-panel p-5 lg:p-6 space-y-4 max-w-7xl mx-auto hidden">
+            <div class="bg-panel-card border border-white/[0.07] rounded-2xl overflow-hidden shadow-xl">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-b border-white/[0.07] bg-black/30">
+                    <div class="flex items-center gap-2.5">
+                        <i class="fa-solid fa-terminal text-panel-accent text-sm"></i>
+                        <span class="text-sm font-bold text-white">Consola Interactiva</span>
+                        <span class="text-[11px] font-mono text-zinc-500">({{ server.software }} {{ server.version }})</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button id="btn-console-refresh" class="text-zinc-400 hover:text-white text-xs px-2.5 py-1.5 rounded-lg hover:bg-white/5 transition-colors">
+                            <i class="fa-solid fa-rotate"></i> Refrescar
+                        </button>
+                        <button id="btn-console-clear" class="text-zinc-400 hover:text-panel-red text-xs px-2.5 py-1.5 rounded-lg hover:bg-white/5 transition-colors">
+                            <i class="fa-solid fa-trash"></i> Limpiar
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Chips de comandos rápidos -->
+                <div class="px-4 py-2.5 bg-black/40 border-b border-white/[0.05] flex flex-wrap items-center gap-2">
+                    <span class="text-[10px] font-mono uppercase text-zinc-500 mr-1">Rápidos:</span>
+                    <button data-quick-cmd="help" class="quick-cmd text-[11px] font-mono px-2.5 py-1 rounded-md bg-white/[0.04] hover:bg-panel-accent/20 text-zinc-300 hover:text-panel-accent border border-white/[0.06] transition-colors">help</button>
+                    <button data-quick-cmd="list" class="quick-cmd text-[11px] font-mono px-2.5 py-1 rounded-md bg-white/[0.04] hover:bg-panel-accent/20 text-zinc-300 hover:text-panel-accent border border-white/[0.06] transition-colors">list</button>
+                    <button data-quick-cmd="tps" class="quick-cmd text-[11px] font-mono px-2.5 py-1 rounded-md bg-white/[0.04] hover:bg-panel-accent/20 text-zinc-300 hover:text-panel-accent border border-white/[0.06] transition-colors">tps</button>
+                    <button data-quick-cmd="time set day" class="quick-cmd text-[11px] font-mono px-2.5 py-1 rounded-md bg-white/[0.04] hover:bg-panel-accent/20 text-zinc-300 hover:text-panel-accent border border-white/[0.06] transition-colors">time set day</button>
+                    <button data-quick-cmd="weather clear" class="quick-cmd text-[11px] font-mono px-2.5 py-1 rounded-md bg-white/[0.04] hover:bg-panel-accent/20 text-zinc-300 hover:text-panel-accent border border-white/[0.06] transition-colors">weather clear</button>
+                    <button data-quick-cmd="say ¡Bienvenidos a GTEHOST!" class="quick-cmd text-[11px] font-mono px-2.5 py-1 rounded-md bg-white/[0.04] hover:bg-panel-accent/20 text-zinc-300 hover:text-panel-accent border border-white/[0.06] transition-colors">say saludo</button>
+                </div>
+
+                <!-- Salida de logs -->
+                <div id="console-output" class="bg-[#08080b] p-4 h-[440px] overflow-y-auto font-mono text-xs leading-relaxed space-y-1">
+                    <div class="text-zinc-500">Cargando registros de consola...</div>
+                </div>
+
+                <!-- Input de comandos -->
+                <div class="flex items-center gap-3 px-4 py-3 border-t border-white/[0.07] bg-black/40">
+                    <span class="text-panel-accent text-sm font-mono font-bold">&gt;</span>
+                    <input id="console-input" type="text" placeholder="Escribí un comando de Minecraft (↑ ↓ historial)... ej: op Franco" class="flex-1 bg-transparent text-white text-xs sm:text-sm font-mono placeholder-zinc-600 outline-none">
+                    <button id="btn-console-send" class="bg-panel-accent hover:bg-panel-accentHover text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors">
+                        Enviar
+                    </button>
+                </div>
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- ══════ SECCIÓN 3: JUGADORES ══════ -->
+        <section id="section-jugadores" class="section-panel p-5 lg:p-6 space-y-5 max-w-7xl mx-auto hidden">
+            <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-5 space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap gap-2" id="player-tabs">
+                        <button data-ptype="online" class="player-tab px-3.5 py-2 rounded-xl text-xs font-semibold transition-all bg-panel-accent text-white">Conectados (<span id="cnt-online">0</span>)</button>
+                        <button data-ptype="whitelist" class="player-tab px-3.5 py-2 rounded-xl text-xs font-semibold transition-all bg-white/[0.04] text-zinc-400 hover:text-white">Lista Blanca (<span id="cnt-whitelist">0</span>)</button>
+                        <button data-ptype="op" class="player-tab px-3.5 py-2 rounded-xl text-xs font-semibold transition-all bg-white/[0.04] text-zinc-400 hover:text-white">Operadores (<span id="cnt-op">0</span>)</button>
+                        {% if is_admin %}
+                        <button data-ptype="banned" class="player-tab px-3.5 py-2 rounded-xl text-xs font-semibold transition-all bg-white/[0.04] text-zinc-400 hover:text-white">Baneados (<span id="cnt-banned">0</span>)</button>
+                        <button data-ptype="banned_ip" class="player-tab px-3.5 py-2 rounded-xl text-xs font-semibold transition-all bg-white/[0.04] text-zinc-400 hover:text-white">IPs Baneadas (<span id="cnt-banned_ip">0</span>)</button>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if is_admin %}
+                <!-- Formulario rápido (solo Admin) -->
+                <form id="form-add-player" class="flex flex-col sm:flex-row gap-2.5 bg-black/30 p-3.5 rounded-xl border border-white/[0.06]">
+                    <input id="player-username" type="text" required placeholder="Nombre de jugador (o IP si estás en IPs Baneadas)" class="flex-1 bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-panel-accent">
+                    <input id="player-reason" type="text" placeholder="Motivo (opcional)" class="sm:w-56 bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-panel-accent">
+                    <button type="submit" class="bg-panel-accent hover:bg-panel-accentHover text-white font-semibold px-4 py-2 rounded-xl text-xs flex items-center justify-center gap-2 transition-colors shrink-0">
+                        <i class="fa-solid fa-user-plus"></i> Agregar a lista actual
+                    </button>
+                </form>
+                {% endif %}
+
+                <!-- Lista renderizada -->
+                <div id="players-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+            </div>
+        </section>
+
+        {% if is_admin %}
+        <!-- ══════ SECCIÓN 4: CONFIGURACIÓN (SOLO ADMIN) ══════ -->
+        <section id="section-configuracion" class="section-panel p-5 lg:p-6 space-y-5 max-w-7xl mx-auto hidden">
+            <form id="form-config" class="space-y-5">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <!-- General y Red -->
+                    <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 space-y-4">
+                        <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">General &amp; Red</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs text-zinc-400 mb-1.5">Nombre del Servidor</label>
+                                <input name="name" value="{{ server.name }}" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-panel-accent">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-zinc-400 mb-1.5">RAM Asignada (GB)</label>
+                                <input name="ram_allocated_gb" type="number" min="1" max="32" value="{{ server.ram_allocated_gb }}" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-sm font-mono text-white focus:outline-none focus:border-panel-accent">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-zinc-400 mb-1.5">IP / Dirección Pública</label>
+                                <input name="ip_address" value="{{ server.ip_address }}" placeholder="Ej: tu-server.gl.joinmc.link" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-sm font-mono text-white focus:outline-none focus:border-panel-accent">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-zinc-400 mb-1.5">Puerto</label>
+                                <input name="port" type="number" value="{{ server.port }}" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-sm font-mono text-white focus:outline-none focus:border-panel-accent">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-zinc-400 mb-1.5">Software</label>
+                                <select id="cfg-software" name="software" class="w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-panel-accent">
+                                    <option value="Paper" {% if server.software == 'Paper' %}selected{% endif %}>Paper (Plugins)</option>
+                                    <option value="Purpur" {% if server.software == 'Purpur' %}selected{% endif %}>Purpur (Plugins)</option>
+                                    <option value="Fabric" {% if server.software == 'Fabric' %}selected{% endif %}>Fabric (Mods)</option>
+                                    <option value="Forge" {% if server.software == 'Forge' %}selected{% endif %}>Forge (Mods)</option>
+                                    <option value="NeoForge" {% if server.software == 'NeoForge' %}selected{% endif %}>NeoForge (Mods)</option>
+                                    <option value="Vanilla" {% if server.software == 'Vanilla' %}selected{% endif %}>Vanilla (Oficial)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-zinc-400 mb-1.5">Versión</label>
+                                <select id="cfg-version" name="version" class="w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-panel-accent"></select>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-zinc-400 mb-1.5">MOTD (Mensaje en la lista de servidores)</label>
+                            <input name="motd" value="{{ server.motd }}" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-panel-accent">
+                        </div>
+                    </div>
+
+                    <!-- Jugabilidad (server.properties) -->
+                    <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 space-y-4">
+                        <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">Jugabilidad (server.properties)</h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-xs text-zinc-400 mb-1.5">Modo de Juego</label>
+                                <select name="gamemode" class="w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-panel-accent">
+                                    <option value="survival" {% if server.gamemode == 'survival' %}selected{% endif %}>Supervivencia</option>
+                                    <option value="creative" {% if server.gamemode == 'creative' %}selected{% endif %}>Creativo</option>
+                                    <option value="adventure" {% if server.gamemode == 'adventure' %}selected{% endif %}>Aventura</option>
+                                    <option value="spectator" {% if server.gamemode == 'spectator' %}selected{% endif %}>Espectador</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-zinc-400 mb-1.5">Dificultad</label>
+                                <select name="difficulty" class="w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-panel-accent">
+                                    <option value="peaceful" {% if server.difficulty == 'peaceful' %}selected{% endif %}>Pacífico</option>
+                                    <option value="easy" {% if server.difficulty == 'easy' %}selected{% endif %}>Fácil</option>
+                                    <option value="normal" {% if server.difficulty == 'normal' %}selected{% endif %}>Normal</option>
+                                    <option value="hard" {% if server.difficulty == 'hard' %}selected{% endif %}>Difícil</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-zinc-400 mb-1.5">Máx. Jugadores</label>
+                                <input name="max_players" type="number" min="1" max="500" value="{{ server.max_players }}" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-sm font-mono text-white focus:outline-none focus:border-panel-accent">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                            <label class="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/[0.05] cursor-pointer">
+                                <span class="text-xs font-medium text-zinc-200">Lista Blanca (Whitelist)</span>
+                                <input type="checkbox" name="whitelist_enabled" {% if server.whitelist_enabled %}checked{% endif %} class="accent-panel-accent w-4 h-4">
+                            </label>
+                            <label class="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/[0.05] cursor-pointer">
+                                <span class="text-xs font-medium text-zinc-200">Permitir No-Premium</span>
+                                <input type="checkbox" name="cracked_enabled" {% if server.cracked_enabled %}checked{% endif %} class="accent-panel-accent w-4 h-4">
+                            </label>
+                            <label class="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/[0.05] cursor-pointer">
+                                <span class="text-xs font-medium text-zinc-200">PvP Habilitado</span>
+                                <input type="checkbox" name="pvp_enabled" {% if server.pvp_enabled %}checked{% endif %} class="accent-panel-accent w-4 h-4">
+                            </label>
+                            <label class="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/[0.05] cursor-pointer">
+                                <span class="text-xs font-medium text-zinc-200">Bloques de Comandos</span>
+                                <input type="checkbox" name="command_blocks" {% if server.command_blocks %}checked{% endif %} class="accent-panel-accent w-4 h-4">
+                            </label>
+                            <label class="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/[0.05] cursor-pointer">
+                                <span class="text-xs font-medium text-zinc-200">Permitir Vuelo</span>
+                                <input type="checkbox" name="allow_flight" {% if server.allow_flight %}checked{% endif %} class="accent-panel-accent w-4 h-4">
+                            </label>
+                            <label class="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/[0.05] cursor-pointer">
+                                <span class="text-xs font-medium text-zinc-200">Habilitar Nether</span>
+                                <input type="checkbox" name="allow_nether" {% if server.allow_nether %}checked{% endif %} class="accent-panel-accent w-4 h-4">
+                            </label>
+                            <label class="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/[0.05] cursor-pointer">
+                                <span class="text-xs font-medium text-zinc-200">Generar Monstruos</span>
+                                <input type="checkbox" name="spawn_monsters" {% if server.spawn_monsters %}checked{% endif %} class="accent-panel-accent w-4 h-4">
+                            </label>
+                            <label class="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/[0.05] cursor-pointer">
+                                <span class="text-xs font-medium text-zinc-200">Generar Animales</span>
+                                <input type="checkbox" name="spawn_animals" {% if server.spawn_animals %}checked{% endif %} class="accent-panel-accent w-4 h-4">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Conexión Agente Real -->
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">Agente Real (mc_agent.py)</h3>
+                            <p class="text-xs text-zinc-500 mt-0.5">Desactivado = simulador local para pruebas. Activado = ejecuta Java y Minecraft real desde el agente.</p>
+                        </div>
+                        <label class="inline-flex items-center gap-2.5 cursor-pointer bg-black/40 px-3.5 py-2 rounded-xl border border-white/10">
+                            <input type="checkbox" name="use_remote_agent" {% if server.use_remote_agent %}checked{% endif %} class="accent-panel-green w-4 h-4">
+                            <span class="text-xs font-semibold text-white">Usar Agente Real</span>
+                        </label>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs text-zinc-400 mb-1.5">URL del Agente</label>
+                            <input name="remote_api_url" value="{{ server.remote_api_url }}" placeholder="http://127.0.0.1:5000" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-sm font-mono text-white focus:outline-none focus:border-panel-accent">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-zinc-400 mb-1.5">Token de Seguridad (MC_AGENT_TOKEN)</label>
+                            <input name="remote_api_token" type="password" value="{{ server.remote_api_token }}" placeholder="El mismo que pusiste en .env" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-sm font-mono text-white focus:outline-none focus:border-panel-accent">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end">
+                    <button type="submit" id="btn-save-config" class="bg-panel-accent hover:bg-panel-accentHover text-white font-semibold px-6 py-3 rounded-xl transition-all shadow-[0_0_20px_rgba(139,92,246,0.35)] text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-floppy-disk"></i> Guardar Configuración y Regenerar server.properties
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- ══════ SECCIÓN 5: ARCHIVOS (SOLO ADMIN) ══════ -->
+        <section id="section-archivos" class="section-panel p-5 lg:p-6 max-w-7xl mx-auto hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <div class="lg:col-span-4 bg-panel-card border border-white/[0.07] rounded-2xl overflow-hidden flex flex-col">
+                    <div class="px-4 py-3.5 border-b border-white/[0.07] bg-black/30 flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-zinc-300">Explorador</span>
+                        <button id="btn-new-file" class="text-[11px] bg-panel-accent/15 hover:bg-panel-accent/25 text-panel-accent px-2.5 py-1 rounded-lg border border-panel-accent/25 font-semibold transition-colors">
+                            <i class="fa-solid fa-file-circle-plus"></i> Nuevo
+                        </button>
+                    </div>
+                    <div id="files-list" class="p-2.5 space-y-1 max-h-[520px] overflow-y-auto"></div>
+                </div>
+
+                <div class="lg:col-span-8 bg-panel-card border border-white/[0.07] rounded-2xl overflow-hidden flex flex-col">
+                    <div class="px-5 py-3.5 border-b border-white/[0.07] bg-black/30 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-regular fa-file-code text-panel-accent"></i>
+                            <span id="editor-filename" class="text-xs font-mono font-semibold text-zinc-300">Seleccioná un archivo para editar</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button id="btn-delete-file" class="hidden text-xs px-3 py-1.5 rounded-lg bg-panel-red/10 hover:bg-panel-red/20 text-panel-red border border-panel-red/25 font-semibold transition-colors">
+                                <i class="fa-solid fa-trash"></i> Eliminar
+                            </button>
+                            <button id="btn-save-file" disabled class="text-xs px-4 py-1.5 rounded-lg bg-panel-accent hover:bg-panel-accentHover disabled:opacity-40 text-white font-semibold transition-colors">
+                                <i class="fa-solid fa-floppy-disk"></i> Guardar (Ctrl+S)
+                            </button>
+                        </div>
+                    </div>
+                    <textarea id="file-editor" disabled placeholder="Hacé clic en cualquier archivo de la izquierda (por ejemplo server.properties o eula.txt)..." class="w-full h-[480px] bg-[#08080b] p-4 font-mono text-xs text-zinc-200 leading-relaxed outline-none resize-none"></textarea>
+                </div>
+            </div>
+        </section>
+
+        <!-- ══════ SECCIÓN 6: MUNDOS (SOLO ADMIN) ══════ -->
+        <section id="section-mundos" class="section-panel p-5 lg:p-6 space-y-5 max-w-7xl mx-auto hidden">
+            <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6">
+                <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest mb-4">Crear Nuevo Mundo</h3>
+                <form id="form-create-world" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                    <input id="world-name" type="text" required placeholder="Nombre (ej: lobby_2026)" class="bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-panel-accent">
+                    <select id="world-dimension" class="bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-panel-accent">
+                        <option value="overworld">Overworld</option>
+                        <option value="nether">Nether</option>
+                        <option value="end">The End</option>
+                        <option value="custom">Personalizado</option>
+                    </select>
+                    <input id="world-seed" type="text" placeholder="Seed (vacío = aleatoria)" class="bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-mono text-white focus:outline-none focus:border-panel-accent">
+                    <label class="flex items-center justify-center gap-2 bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-xs text-zinc-300 cursor-pointer">
+                        <input id="world-hardcore" type="checkbox" class="accent-panel-red w-4 h-4"> Hardcore
+                    </label>
+                    <button type="submit" class="bg-panel-accent hover:bg-panel-accentHover text-white font-semibold px-4 py-2 rounded-xl text-xs transition-colors">
+                        <i class="fa-solid fa-plus"></i> Crear Mundo
+                    </button>
+                </form>
+            </div>
+
+            <div id="worlds-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+        </section>
+
+        <!-- ══════ SECCIÓN 7: RESPALDOS (SOLO ADMIN) ══════ -->
+        <section id="section-respaldos" class="section-panel p-5 lg:p-6 space-y-5 max-w-7xl mx-auto hidden">
+            <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <h3 class="text-base font-bold text-white">Copias de Seguridad</h3>
+                    <p class="text-xs text-zinc-500 mt-0.5">Creá puntos de restauración antes de actualizar versiones o instalar plugins.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    <label class="inline-flex items-center gap-2 bg-black/40 border border-white/10 px-3.5 py-2 rounded-xl text-xs text-zinc-300 cursor-pointer">
+                        <input id="toggle-auto-backup" type="checkbox" {% if server.auto_backup %}checked{% endif %} class="accent-panel-accent w-4 h-4">
+                        Respaldos automáticos
+                    </label>
+                    <button id="btn-create-backup" class="bg-panel-accent hover:bg-panel-accentHover text-white font-semibold px-4 py-2.5 rounded-xl text-xs flex items-center gap-2 transition-colors shadow-[0_0_16px_rgba(139,92,246,0.35)]">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> Crear Respaldo Ahora
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-panel-card border border-white/[0.07] rounded-2xl overflow-hidden">
+                <div id="backups-list" class="divide-y divide-white/[0.06]"></div>
+            </div>
+        </section>
+        <!-- ══════ SECCIÓN 8: MODS / PLUGINS (SOLO ADMIN) ══════ -->
+        <section id="section-addons"
+                 class="section-panel p-5 lg:p-6 space-y-5 max-w-7xl mx-auto hidden"
+                 data-url-list="{% url 'api_server_addons' server.id %}"
+                 data-url-search="{% url 'api_server_addons_search' server.id %}"
+                 data-url-upload="{% url 'api_server_addons_upload' server.id %}"
+                 data-csrf="{{ csrf_token }}">
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-white">Mods &amp; Plugins</h2>
+                    <p class="text-xs text-zinc-500">Instalación en 1 clic desde Modrinth o subida manual de archivos <code>.jar</code>.</p>
+                </div>
+                <span id="addons-env-badge" class="text-xs font-mono px-3 py-1.5 rounded-xl bg-panel-accent/15 text-panel-accent border border-panel-accent/25">
+                    {{ server.software }} {{ server.version }}
+                </span>
+            </div>
+
+            <div id="addons-status-msg" class="hidden"></div>
+
+            <div id="addons-vanilla-warn" class="hidden bg-panel-yellow/10 border border-panel-yellow/30 text-panel-yellow rounded-2xl p-5 text-xs">
+                <i class="fa-solid fa-triangle-exclamation mr-1.5"></i>
+                Este servidor usa <strong>Vanilla</strong>. Para instalar mods o plugins, cambiá el software en <strong>Configuración</strong> a <strong>Paper / Purpur</strong> (plugins) o <strong>Fabric / Forge / NeoForge</strong> (mods).
+            </div>
+
+            <div id="addons-content-wrap" class="space-y-5">
+                <!-- Instalados + Subir .jar -->
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">Instalados en el Servidor</h3>
+                        <div>
+                            <input id="addons-file-input" type="file" accept=".jar" multiple class="hidden">
+                            <button id="btn-upload-addons" type="button" class="bg-panel-accent hover:bg-panel-accentHover text-white font-semibold px-4 py-2 rounded-xl text-xs flex items-center gap-2 transition-colors">
+                                <i class="fa-solid fa-upload"></i> Subir .jar
+                            </button>
+                        </div>
+                    </div>
+                    <div id="addons-installed-list" class="space-y-2"></div>
+                </div>
+
+                <!-- Buscador Modrinth -->
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">Catálogo Modrinth</h3>
+                            <p class="text-xs text-zinc-500 mt-0.5">Solo se muestran proyectos compatibles con tu software y versión.</p>
+                        </div>
+                    </div>
+                    <form id="form-modrinth-search" class="flex gap-2.5">
+                        <input id="modrinth-query" type="text" placeholder="Buscar mod o plugin... (ej: sodium, lithium, essentials, worldedit)" class="flex-1 bg-black/50 border border-white/10 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-panel-accent">
+                        <button type="submit" class="bg-panel-accent hover:bg-panel-accentHover text-white font-semibold px-5 py-2.5 rounded-xl text-xs transition-colors">
+                            <i class="fa-solid fa-magnifying-glass mr-1"></i> Buscar
+                        </button>
+                    </form>
+                    <div id="modrinth-results" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+                </div>
+            </div>
+        </section>
+        <!-- ══════ SECCIÓN 9: EVENTOS, PROGRESIÓN & AUTOMATIZACIÓN (SOLO ADMIN) ══════ -->
+        <section id="section-eventos"
+                 class="section-panel p-5 lg:p-6 space-y-5 max-w-7xl mx-auto hidden"
+                 data-url-gm="{% url 'api_server_gm' server.id %}"
+                 data-url-items="{% url 'api_server_blocked_items' server.id %}"
+                 data-url-tasks="{% url 'api_server_tasks' server.id %}"
+                 data-url-presets="{% url 'api_server_presets' server.id %}"
+                 data-url-addons="{% url 'api_server_addons' server.id %}"
+                 data-csrf="{{ csrf_token }}">
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold text-white">Eventos, Progresión &amp; Automatización</h2>
+                    <p class="text-xs text-zinc-500">Herramientas de Game Master para dinamizar tu servidor sin memorizar comandos.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" data-subtab="envivo" class="gm-subtab px-3.5 py-2 rounded-xl text-xs font-semibold bg-panel-accent text-white">En Vivo</button>
+                    <button type="button" data-subtab="progresion" class="gm-subtab px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/[0.04] text-zinc-400 hover:text-white">Progresión &amp; Etapas</button>
+                    <button type="button" data-subtab="automatizacion" class="gm-subtab px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/[0.04] text-zinc-400 hover:text-white">Automatización</button>
+                </div>
+            </div>
+
+            <div id="gm-status-msg" class="hidden"></div>
+
+            <!-- SUB-PANEL 1: EN VIVO -->
+            <div id="gm-panel-envivo" class="gm-subpanel grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <!-- Anuncios épicos -->
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 space-y-4">
+                    <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">Anuncio en Pantalla (/title)</h3>
+                    <form id="form-gm-announce" class="space-y-3">
+                        <input id="gm-ann-title" type="text" required placeholder="Título grande (ej: ¡EL END SE ABRE AHORA!)" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-panel-accent">
+                        <input id="gm-ann-sub" type="text" placeholder="Subtítulo opcional (ej: Reúnanse en el Spawn)" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-panel-accent">
+                        <div class="flex gap-2.5">
+                            <select id="gm-ann-sound" class="flex-1 bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-panel-accent">
+                                <option value="minecraft:ui.toast.challenge_complete">Sonido: Logro épico</option>
+                                <option value="minecraft:entity.ender_dragon.growl">Sonido: Rugido de Dragón</option>
+                                <option value="minecraft:entity.wither.spawn">Sonido: Aparición Wither</option>
+                                <option value="minecraft:block.bell.use">Sonido: Campana de aldea</option>
+                                <option value="none">Sin sonido</option>
+                            </select>
+                            <button type="submit" class="bg-panel-accent hover:bg-panel-accentHover text-white font-semibold px-5 py-2 rounded-xl text-xs transition-colors">
+                                <i class="fa-solid fa-bullhorn mr-1"></i> Lanzar
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Hora y Clima -->
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 space-y-4">
+                    <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">Control Rápido del Mundo</h3>
+                    <div>
+                        <div class="text-[11px] text-zinc-400 mb-2">Hora del día</div>
+                        <div class="grid grid-cols-4 gap-2">
+                            <button type="button" data-sub="time" data-val="day" class="gm-world-btn py-2 rounded-xl bg-black/40 hover:bg-panel-accent/20 border border-white/10 text-xs text-zinc-200">Día</button>
+                            <button type="button" data-sub="time" data-val="noon" class="gm-world-btn py-2 rounded-xl bg-black/40 hover:bg-panel-accent/20 border border-white/10 text-xs text-zinc-200">Mediodía</button>
+                            <button type="button" data-sub="time" data-val="night" class="gm-world-btn py-2 rounded-xl bg-black/40 hover:bg-panel-accent/20 border border-white/10 text-xs text-zinc-200">Noche</button>
+                            <button type="button" data-sub="time" data-val="midnight" class="gm-world-btn py-2 rounded-xl bg-black/40 hover:bg-panel-accent/20 border border-white/10 text-xs text-zinc-200">Medianoche</button>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="text-[11px] text-zinc-400 mb-2">Clima</div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button type="button" data-sub="weather" data-val="clear" class="gm-world-btn py-2 rounded-xl bg-black/40 hover:bg-panel-accent/20 border border-white/10 text-xs text-zinc-200"><i class="fa-solid fa-sun text-panel-yellow mr-1"></i> Despejado</button>
+                            <button type="button" data-sub="weather" data-val="rain" class="gm-world-btn py-2 rounded-xl bg-black/40 hover:bg-panel-accent/20 border border-white/10 text-xs text-zinc-200"><i class="fa-solid fa-cloud-rain text-panel-blue mr-1"></i> Lluvia</button>
+                            <button type="button" data-sub="weather" data-val="thunder" class="gm-world-btn py-2 rounded-xl bg-black/40 hover:bg-panel-accent/20 border border-white/10 text-xs text-zinc-200"><i class="fa-solid fa-bolt text-panel-accent mr-1"></i> Tormenta</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Gamerules en 1 clic -->
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 space-y-3">
+                    <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">Reglas de Partida (Gamerules)</h3>
+                    <div class="space-y-2.5 text-xs">
+                        <div class="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/[0.05]">
+                            <span>Mantener inventario al morir (<code>keepInventory</code>)</span>
+                            <div class="flex gap-1.5">
+                                <button type="button" data-rule="keepInventory" data-val="true" class="gm-rule-btn px-2.5 py-1 rounded-lg bg-panel-green/15 text-panel-green font-semibold">ON</button>
+                                <button type="button" data-rule="keepInventory" data-val="false" class="gm-rule-btn px-2.5 py-1 rounded-lg bg-panel-red/15 text-panel-red font-semibold">OFF</button>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/[0.05]">
+                            <span>Daño de Creepers/Mobs a bloques (<code>mobGriefing</code>)</span>
+                            <div class="flex gap-1.5">
+                                <button type="button" data-rule="mobGriefing" data-val="true" class="gm-rule-btn px-2.5 py-1 rounded-lg bg-panel-green/15 text-panel-green font-semibold">ON</button>
+                                <button type="button" data-rule="mobGriefing" data-val="false" class="gm-rule-btn px-2.5 py-1 rounded-lg bg-panel-red/15 text-panel-red font-semibold">OFF</button>
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between p-3 rounded-xl bg-black/30 border border-white/[0.05]">
+                            <span>Solo 1 jugador para pasar la noche</span>
+                            <div class="flex gap-1.5">
+                                <button type="button" data-rule="playersSleepingPercentage" data-val="1" class="gm-rule-btn px-2.5 py-1 rounded-lg bg-panel-green/15 text-panel-green font-semibold">1% (1 jug.)</button>
+                                <button type="button" data-rule="playersSleepingPercentage" data-val="100" class="gm-rule-btn px-2.5 py-1 rounded-lg bg-white/10 text-zinc-300 font-semibold">100%</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Recompensas / Kits -->
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 space-y-4">
+                    <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">Entregar Recompensa / Ítem</h3>
+                    <form id="form-gm-kit" class="space-y-3">
+                        <div class="grid grid-cols-2 gap-3">
+                            <input id="gm-kit-target" type="text" value="@a" placeholder="@a o usuario" class="bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-xs font-mono text-white focus:outline-none focus:border-panel-accent">
+                            <input id="gm-kit-amount" type="number" min="1" max="64" value="1" class="bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-xs font-mono text-white focus:outline-none focus:border-panel-accent">
+                        </div>
+                        <div class="flex gap-2.5">
+                            <input id="gm-kit-item" type="text" required placeholder="minecraft:golden_apple" class="flex-1 bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-xs font-mono text-white focus:outline-none focus:border-panel-accent">
+                            <button type="submit" class="bg-panel-accent hover:bg-panel-accentHover text-white font-semibold px-4 py-2 rounded-xl text-xs">
+                                <i class="fa-solid fa-gift mr-1"></i> Entregar
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- SUB-PANEL 2: PROGRESIÓN & ETAPAS -->
+            <div id="gm-panel-progresion" class="gm-subpanel space-y-5 hidden">
+                <!-- Borde del mundo -->
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 space-y-4">
+                    <div>
+                        <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">Borde del Mundo (WorldBorder)</h3>
+                        <p class="text-xs text-zinc-500 mt-0.5">Arrancá con un mapa compacto y andá expandiéndolo con animación suave semana a semana.</p>
+                    </div>
+                    <form id="form-gm-border" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[11px] text-zinc-400 mb-1">Tamaño total (bloques)</label>
+                            <input id="gm-border-size" type="number" min="50" value="{{ server.world_border_size }}" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-sm font-mono text-white focus:outline-none focus:border-panel-accent">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-zinc-400 mb-1">Duración animación (segundos)</label>
+                            <input id="gm-border-secs" type="number" min="0" value="60" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-sm font-mono text-white focus:outline-none focus:border-panel-accent">
+                        </div>
+                        <div class="flex items-end">
+                            <button type="submit" class="w-full bg-panel-accent hover:bg-panel-accentHover text-white font-semibold py-2.5 px-4 rounded-xl text-xs">
+                                <i class="fa-solid fa-expand mr-1"></i> Aplicar Borde
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Datapack: Habilitar / Bloquear recetas de ítems -->
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">Progresión de Ítems (Datapack Automático)</h3>
+                            <p class="text-xs text-zinc-500 mt-0.5">Hacé clic en los ítems que querés bloquear por ahora; cuando llegue el momento los desbloqueás y se aplica <code>/reload</code>.</p>
+                        </div>
+                        <button type="button" id="btn-save-blocked-items" class="bg-panel-accent hover:bg-panel-accentHover text-white font-semibold px-4 py-2 rounded-xl text-xs shadow-[0_0_16px_rgba(139,92,246,0.35)]">
+                            <i class="fa-solid fa-floppy-disk mr-1"></i> Aplicar Datapack al Servidor
+                        </button>
+                    </div>
+
+                    <div id="gm-items-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
+
+                    <form id="form-gm-custom-item" class="flex gap-2 pt-2 border-t border-white/[0.06]">
+                        <input id="gm-custom-item-id" type="text" placeholder="Agregar ítem personalizado o de mod (ej: create:mechanical_crafter)" class="flex-1 bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-xs font-mono text-white focus:outline-none focus:border-panel-accent">
+                        <button type="submit" class="px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/10 text-xs font-semibold text-white">Bloquear ID</button>
+                    </form>
+                    <div id="gm-custom-blocked" class="flex flex-wrap gap-2"></div>
+                </div>
+
+                <!-- Etapas de Mods / Plugins -->
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 space-y-4">
+                    <div>
+                        <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">Etapas de Mods / Plugins</h3>
+                        <p class="text-xs text-zinc-500 mt-0.5">Agrupá mods en etapas (ej. Semana 1, Semana 2 Tecnología) y desbloquealos juntos en 1 clic.</p>
+                    </div>
+                    <form id="form-gm-preset" class="space-y-3 bg-black/30 p-4 rounded-xl border border-white/[0.06]">
+                        <div class="flex flex-wrap gap-2.5">
+                            <input id="gm-preset-name" type="text" required placeholder="Nombre de la etapa (ej: Semana 2 - Bosses)" class="flex-1 bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-panel-accent">
+                            <button type="submit" class="bg-panel-accent hover:bg-panel-accentHover text-white font-semibold px-4 py-2 rounded-xl text-xs">Guardar Etapa</button>
+                        </div>
+                        <div id="gm-preset-addons-picker" class="flex flex-wrap gap-2"></div>
+                    </form>
+                    <div id="gm-presets-list" class="space-y-2.5"></div>
+                </div>
+            </div>
+
+            <!-- SUB-PANEL 3: AUTOMATIZACIÓN -->
+            <div id="gm-panel-automatizacion" class="gm-subpanel space-y-5 hidden">
+                <!-- Auto-apagado por inactividad -->
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6">
+                    <form id="form-gm-idle" class="flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">Auto-Apagado por Inactividad</h3>
+                            <p class="text-xs text-zinc-500 mt-0.5">Si pasan estos minutos con 0 jugadores, el servidor guarda y se apaga solo (0 = desactivado).</p>
+                        </div>
+                        <div class="flex items-center gap-2.5">
+                            <input id="gm-idle-minutes" type="number" min="0" max="1440" value="{{ server.auto_shutdown_minutes }}" class="w-24 bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-sm font-mono text-white text-center focus:outline-none focus:border-panel-accent">
+                            <span class="text-xs text-zinc-400">min</span>
+                            <button type="submit" class="bg-panel-accent hover:bg-panel-accentHover text-white font-semibold px-4 py-2 rounded-xl text-xs">Guardar</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Tareas programadas -->
+                <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-6 space-y-4">
+                    <h3 class="text-xs font-bold text-panel-accent uppercase tracking-widest">Tareas Programadas (Scheduler)</h3>
+                    <form id="form-gm-task" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 bg-black/30 p-3.5 rounded-xl border border-white/[0.06]">
+                        <input id="gm-task-name" type="text" required placeholder="Nombre (ej: Backup diario)" class="bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-panel-accent">
+                        <select id="gm-task-type" class="bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-panel-accent">
+                            <option value="backup">Crear respaldo</option>
+                            <option value="restart">Reiniciar servidor</option>
+                            <option value="announcement">Anuncio en pantalla</option>
+                            <option value="border_expand">Expandir borde (+bloques)</option>
+                            <option value="command">Comando libre</option>
+                        </select>
+                        <input id="gm-task-payload" type="text" placeholder="Dato/comando (opcional)" class="bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-panel-accent">
+                        <input id="gm-task-time" type="time" value="05:00" class="bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-panel-accent">
+                        <select id="gm-task-days" class="bg-black/50 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-panel-accent">
+                            <option value="all">Todos los días</option>
+                            <option value="sat">Sábados</option>
+                            <option value="sun">Domingos</option>
+                            <option value="fri,sat,sun">Fin de semana</option>
+                            <option value="mon">Lunes</option>
+                        </select>
+                        <button type="submit" class="bg-panel-accent hover:bg-panel-accentHover text-white font-semibold px-4 py-2 rounded-xl text-xs">
+                            <i class="fa-solid fa-plus mr-1"></i> Programar
+                        </button>
+                    </form>
+                    <div id="gm-tasks-list" class="space-y-2"></div>
+                </div>
+            </div>
+        </section>
+        {% endif %}
+    </main>
+
+    <!-- ═══════════════ JAVASCRIPT ═══════════════ -->
+    <script>
+    (function() {
+        const IS_ADMIN = "{{ is_admin|yesno:'true,false' }}" === "true";
+        const URLS = {
+            status: "{% url 'api_server_status' server.id %}",
+            start: "{% url 'api_server_start' server.id %}",
+            stop: "{% url 'api_server_stop' server.id %}",
+            restart: "{% url 'api_server_restart' server.id %}",
+            logs: "{% url 'api_server_logs' server.id %}",
+            command: "{% url 'api_server_command' server.id %}",
+            players: "{% url 'api_server_players' server.id %}",
+            config: "{% url 'api_server_config' server.id %}",
+            files: "{% url 'api_server_files' server.id %}",
+            worlds: "{% url 'api_server_worlds' server.id %}",
+            backups: "{% url 'api_server_backups' server.id %}",
+        };
+
+        function getCookie(name) {
+            let v = null;
+            if (document.cookie && document.cookie !== '') {
+                document.cookie.split(';').forEach(c => {
+                    c = c.trim();
+                    if (c.startsWith(name + '=')) v = decodeURIComponent(c.substring(name.length + 1));
+                });
+            }
+            return v;
+        }
+        const CSRF = getCookie('csrftoken') || "{{ csrf_token }}";
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        async function api(url, method = 'GET', body = null) {
+            const opts = { method, headers: {} };
+            if (method !== 'GET') opts.headers['X-CSRFToken'] = CSRF;
+            if (body !== null) {
+                opts.headers['Content-Type'] = 'application/json';
+                opts.body = JSON.stringify(body);
+            }
+            const res = await fetch(url, opts);
+            const text = await res.text();
+            try {
+                return JSON.parse(text);
+            } catch {
+                return { error: `Respuesta inesperada del servidor (HTTP ${res.status})` };
+            }
+        }
+
+        // ─── Toasts ────────────────────────────────────────────
+        const toastContainer = document.getElementById('toast-container');
+        function toast(text, type = 'info') {
+            const styles = {
+                success: 'bg-[#121d16] border-panel-green/40 text-panel-green',
+                error: 'bg-[#1f1215] border-panel-red/40 text-panel-red',
+                info: 'bg-[#171422] border-panel-accent/40 text-zinc-200',
+            };
+            const icons = {
+                success: 'fa-circle-check',
+                error: 'fa-circle-exclamation',
+                info: 'fa-circle-info',
+            };
+            const el = document.createElement('div');
+            el.className = `px-4 py-3 rounded-xl border text-xs font-medium shadow-2xl flex items-center gap-2.5 backdrop-blur-md transition-all ${styles[type] || styles.info}`;
+            el.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${escapeHtml(text)}</span>`;
+            toastContainer.appendChild(el);
+            setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 4000);
+        }
+
+        // ─── Mobile Sidebar ────────────────────────────────────
+        const sidebar = document.getElementById('sidebar');
+        const backdrop = document.getElementById('sidebar-backdrop');
+        function toggleSidebar(show) {
+            sidebar.classList.toggle('-translate-x-full', !show);
+            backdrop.classList.toggle('hidden', !show);
+        }
+        document.getElementById('btn-mobile-menu').addEventListener('click', () => toggleSidebar(sidebar.classList.contains('-translate-x-full')));
+        backdrop.addEventListener('click', () => toggleSidebar(false));
+
+        // ─── Navegación ────────────────────────────────────────
+        let activeSection = 'servidor';
+        const navLinks = document.querySelectorAll('.nav-link');
+        const sections = document.querySelectorAll('.section-panel');
+
+        function switchSection(target) {
+            activeSection = target;
+            navLinks.forEach(l => {
+                const isAct = l.dataset.section === target;
+                l.classList.toggle('bg-panel-accent/15', isAct);
+                l.classList.toggle('text-panel-accent', isAct);
+                l.classList.toggle('border', isAct);
+                l.classList.toggle('border-panel-accent/25', isAct);
+                l.classList.toggle('text-zinc-400', !isAct);
+                l.classList.toggle('hover:bg-white/[0.04]', !isAct);
+                l.classList.toggle('hover:text-white', !isAct);
+            });
+            sections.forEach(s => s.classList.toggle('hidden', s.id !== 'section-' + target));
+            toggleSidebar(false);
+
+            if (target === 'jugadores') loadPlayers();
+            if (IS_ADMIN) {
+                if (target === 'consola') loadLogs();
+                if (target === 'archivos') loadFiles();
+                if (target === 'mundos') loadWorlds();
+                if (target === 'respaldos') loadBackups();
+            }
+        }
+        navLinks.forEach(l => l.addEventListener('click', e => { e.preventDefault(); switchSection(l.dataset.section); }));
+        switchSection('servidor');
+
+        // ─── Gráfico Chart.js ──────────────────────────────────
+        let telemetryChart = null;
+        const chartLabels = [];
+        const chartRam = [];
+        const chartCpu = [];
+
+        if (typeof Chart !== 'undefined') {
+            const ctx = document.getElementById('telemetry-chart').getContext('2d');
+            telemetryChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: chartLabels,
+                    datasets: [
+                        {
+                            label: 'RAM %',
+                            data: chartRam,
+                            borderColor: '#8b5cf6',
+                            backgroundColor: 'rgba(139, 92, 246, 0.14)',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.35,
+                            pointRadius: 2,
+                        },
+                        {
+                            label: 'CPU %',
+                            data: chartCpu,
+                            borderColor: '#22c55e',
+                            backgroundColor: 'rgba(34, 197, 94, 0.08)',
+                            borderWidth: 2,
+                            fill: true,
+                            tension: 0.35,
+                            pointRadius: 2,
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 300 },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: {
+                            min: 0, max: 100,
+                            grid: { color: 'rgba(255,255,255,0.05)' },
+                            ticks: { color: '#71717a', callback: v => v + '%' }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#71717a', maxTicksLimit: 8 }
+                        }
+                    }
+                }
+            });
+        }
+
+        function pushTelemetry(ramPct, cpuPct) {
+            if (!telemetryChart) return;
+            const label = new Date().toTimeString().slice(0, 8);
+            chartLabels.push(label);
+            chartRam.push(Number(ramPct) || 0);
+            chartCpu.push(Number(cpuPct) || 0);
+            if (chartLabels.length > 18) {
+                chartLabels.shift();
+                chartRam.shift();
+                chartCpu.shift();
+            }
+            telemetryChart.update();
+        }
+
+        // ─── Estado y Telemetría ───────────────────────────────
+        const statusBar    = document.getElementById('status-bar');
+        const statusIcon   = document.getElementById('status-icon');
+        const statusText   = document.getElementById('status-text');
+        const cardStatus   = document.getElementById('card-status');
+        const cardPlayers  = document.getElementById('card-players');
+        const cardMaxP     = document.getElementById('card-players-max');
+        const cardRam      = document.getElementById('card-ram');
+        const cardCpu      = document.getElementById('card-cpu');
+        const cardTps      = document.getElementById('card-tps');
+        const cardUptime   = document.getElementById('card-uptime');
+        const topUptime    = document.getElementById('topbar-uptime');
+        const sidebarDot   = document.getElementById('sidebar-status-dot');
+        const sidebarText  = document.getElementById('sidebar-status-text');
+        const playersBadge = document.getElementById('players-badge');
+
+        function setStatusStyle(state) {
+            sidebarDot.className = 'w-2 h-2 rounded-full';
+            if (state === 'online') {
+                statusBar.className = 'sticky top-0 z-20 bg-panel-green/10 backdrop-blur-md border-b border-panel-green/25 px-5 py-3 flex flex-wrap items-center justify-between gap-3';
+                statusIcon.innerHTML = '<i class="fa-solid fa-circle-check text-panel-green"></i>';
+                statusText.textContent = 'SERVIDOR EN LÍNEA';
+                statusText.className = 'text-xs sm:text-sm font-bold uppercase tracking-wider text-panel-green';
+                sidebarDot.classList.add('bg-panel-green', 'status-pulse');
+                sidebarText.textContent = 'En línea';
+                sidebarText.className = 'text-[11px] text-panel-green font-medium';
+                cardStatus.className = 'text-xl font-bold text-panel-green';
+            } else if (state === 'starting' || state === 'stopping') {
+                const label = state === 'starting' ? 'INICIANDO SERVIDOR...' : 'DETENIENDO SERVIDOR...';
+                statusBar.className = 'sticky top-0 z-20 bg-panel-yellow/10 backdrop-blur-md border-b border-panel-yellow/25 px-5 py-3 flex flex-wrap items-center justify-between gap-3';
+                statusIcon.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-panel-yellow"></i>';
+                statusText.textContent = label;
+                statusText.className = 'text-xs sm:text-sm font-bold uppercase tracking-wider text-panel-yellow';
+                sidebarDot.classList.add('bg-panel-yellow', 'status-pulse');
+                sidebarText.textContent = state === 'starting' ? 'Iniciando...' : 'Deteniendo...';
+                sidebarText.className = 'text-[11px] text-panel-yellow font-medium';
+                cardStatus.className = 'text-xl font-bold text-panel-yellow';
+            } else if (state === 'offline') {
+                statusBar.className = 'sticky top-0 z-20 bg-panel-card/90 backdrop-blur-md border-b border-white/[0.07] px-5 py-3 flex flex-wrap items-center justify-between gap-3';
+                statusIcon.innerHTML = '<i class="fa-solid fa-circle-xmark text-panel-red"></i>';
+                statusText.textContent = 'SERVIDOR APAGADO';
+                statusText.className = 'text-xs sm:text-sm font-bold uppercase tracking-wider text-panel-red';
+                sidebarDot.classList.add('bg-panel-red');
+                sidebarText.textContent = 'Apagado';
+                sidebarText.className = 'text-[11px] text-panel-red font-medium';
+                cardStatus.className = 'text-xl font-bold text-panel-red';
+            } else {
+                statusBar.className = 'sticky top-0 z-20 bg-panel-yellow/10 backdrop-blur-md border-b border-panel-yellow/25 px-5 py-3 flex flex-wrap items-center justify-between gap-3';
+                statusIcon.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-panel-yellow"></i>';
+                statusText.textContent = 'SIN CONEXIÓN AL AGENTE';
+                statusText.className = 'text-xs sm:text-sm font-bold uppercase tracking-wider text-panel-yellow';
+                sidebarDot.classList.add('bg-panel-yellow', 'status-pulse');
+                sidebarText.textContent = 'Sin conexión';
+                sidebarText.className = 'text-[11px] text-panel-yellow font-medium';
+                cardStatus.textContent = 'Sin conexión';
+                cardStatus.className = 'text-xl font-bold text-panel-yellow';
+            }
+        }
+
+        let lastErrorShown = '';
+        function updateUI(data) {
+            if (data.error) {
+                setStatusStyle('error');
+                if (data.error !== lastErrorShown) {
+                    toast(data.error, 'error');
+                    lastErrorShown = data.error;
+                }
+                return;
+            }
+            lastErrorShown = '';
+
+            cardStatus.textContent = data.estado || 'Desconocido';
+            cardRam.textContent = data.ram || '—';
+            cardCpu.textContent = data.cpu || '—';
+            cardTps.textContent = data.tps !== undefined ? Number(data.tps).toFixed(1) : '—';
+            cardUptime.textContent = data.uptime || '—';
+            topUptime.textContent = data.uptime || '—';
+
+            const online = data.players_online ?? 0;
+            const maxP = data.players_max ?? 20;
+            cardPlayers.textContent = online;
+            cardMaxP.textContent = maxP;
+            playersBadge.textContent = online;
+
+            const ramPct = data.ram_percent ?? 0;
+            const cpuPct = data.cpu_percent ?? 0;
+            const pPct = maxP ? Math.min(100, Math.round((online / maxP) * 100)) : 0;
+
+            document.getElementById('bar-ram').style.width = ramPct + '%';
+            document.getElementById('bar-cpu').style.width = cpuPct + '%';
+            document.getElementById('bar-players').style.width = pPct + '%';
+
+            const rawSt = (data.status || '').toLowerCase();
+            if (rawSt === 'running') setStatusStyle('online');
+            else if (rawSt === 'starting') setStatusStyle('starting');
+            else if (rawSt === 'stopping') setStatusStyle('stopping');
+            else setStatusStyle('offline');
+
+            pushTelemetry(ramPct, cpuPct);
+        }
+
+        async function refreshStatus() {
+            try {
+                const data = await api(URLS.status);
+                updateUI(data);
+            } catch {
+                setStatusStyle('error');
+            }
+        }
+
+        async function powerAction(btn, url, loadingText, okMsg, confirmMsg = null) {
+            if (confirmMsg && !confirm(confirmMsg)) return;
+            const original = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${loadingText}`;
+            try {
+                const data = await api(url, 'POST');
+                updateUI(data);
+                if (!data.error) {
+                    toast(okMsg, 'success');
+                    if (IS_ADMIN && activeSection === 'consola') loadLogs();
+                }
+            } catch {
+                toast('Error de comunicación con el servidor', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = original;
+            }
+        }
+
+        document.getElementById('btn-start').addEventListener('click', function() {
+            powerAction(this, URLS.start, 'Iniciando...', 'Solicitud de inicio enviada');
+        });
+        document.getElementById('btn-stop').addEventListener('click', function() {
+            powerAction(this, URLS.stop, 'Deteniendo...', 'Servidor detenido', '¿Seguro que querés detener el servidor?');
+        });
+        document.getElementById('btn-restart').addEventListener('click', function() {
+            powerAction(this, URLS.restart, 'Reiniciando...', 'Servidor reiniciado', '¿Seguro que querés reiniciar el servidor?');
+        });
+        document.getElementById('btn-refresh').addEventListener('click', refreshStatus);
+
+        document.getElementById('btn-copy').addEventListener('click', () => {
+            navigator.clipboard.writeText(document.getElementById('server-address').textContent.trim())
+                .then(() => toast('Dirección copiada al portapapeles', 'success'));
+        });
+
+        // ─── Jugadores (Lectura para todos, escritura solo Admin) ──
+        let currentPlayerTab = 'online';
+        let playersCache = { online: [], whitelist: [], op: [], banned: [], banned_ip: [] };
+
+        function renderPlayers() {
+            Object.keys(playersCache).forEach(k => {
+                const el = document.getElementById('cnt-' + k);
+                if (el) el.textContent = (playersCache[k] || []).length;
+            });
+            const list = playersCache[currentPlayerTab] || [];
+            const container = document.getElementById('players-list');
+
+            if (!list.length) {
+                container.innerHTML = `
+                    <div class="col-span-full text-center py-12 text-zinc-600">
+                        <i class="fa-solid fa-user-slash text-3xl mb-3 block opacity-40"></i>
+                        <p class="text-sm font-medium text-zinc-400">No hay entradas en esta lista</p>
+                        <p class="text-xs mt-1">${IS_ADMIN ? 'Agregá un jugador arriba o esperá a que se conecte al servidor.' : 'Los jugadores aparecerán aquí cuando se conecten.'}</p>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(p => `
+                <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-black/35 border border-white/[0.06] hover:border-panel-accent/35 transition-colors">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <img src="https://mc-heads.net/avatar/${encodeURIComponent(p.username)}/36"
+                             onerror="this.onerror=null;this.src='https://mc-heads.net/avatar/Steve/36';"
+                             alt="${escapeHtml(p.username)}"
+                             class="w-9 h-9 rounded-lg border border-white/10 shrink-0">
+                        <div class="min-w-0">
+                            <div class="text-sm font-semibold text-white truncate">${escapeHtml(p.username)}</div>
+                            <div class="text-[11px] text-zinc-500 truncate">${p.reason ? escapeHtml(p.reason) : escapeHtml(p.created_at)}</div>
+                        </div>
+                    </div>
+                    ${IS_ADMIN ? `
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        ${currentPlayerTab === 'online' ? `
+                            <button data-paction="op" data-puser="${escapeHtml(p.username)}" class="p-act text-[11px] px-2.5 py-1.5 rounded-lg bg-panel-accent/15 hover:bg-panel-accent/30 text-panel-accent font-semibold" title="Dar OP">OP</button>
+                            <button data-paction="ban" data-puser="${escapeHtml(p.username)}" class="p-act text-[11px] px-2.5 py-1.5 rounded-lg bg-panel-red/15 hover:bg-panel-red/30 text-panel-red font-semibold" title="Banear">Ban</button>
+                        ` : ''}
+                        <button data-paction="remove" data-puser="${escapeHtml(p.username)}" class="p-act text-xs px-2.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-panel-red/20 text-zinc-400 hover:text-panel-red transition-colors" title="Quitar / Expulsar">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                    ` : ''}
+                </div>
+            `).join('');
+
+            if (IS_ADMIN) {
+                container.querySelectorAll('.p-act').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        const act = btn.dataset.paction;
+                        const user = btn.dataset.puser;
+                        let res;
+                        if (act === 'remove') {
+                            res = await api(URLS.players, 'POST', { action: 'remove', username: user, list_type: currentPlayerTab });
+                            if (!res.error) toast(`${user} quitado de la lista`, 'info');
+                        } else if (act === 'op') {
+                            res = await api(URLS.players, 'POST', { action: 'add', username: user, list_type: 'op' });
+                            if (!res.error) toast(`${user} ahora es operador`, 'success');
+                        } else if (act === 'ban') {
+                            res = await api(URLS.players, 'POST', { action: 'add', username: user, list_type: 'banned', reason: 'Baneado desde el panel' });
+                            if (!res.error) toast(`${user} fue baneado`, 'error');
+                        }
+                        if (res && res.error) toast(res.error, 'error');
+                        loadPlayers();
+                        refreshStatus();
+                    });
+                });
+            }
+        }
+
+        async function loadPlayers() {
+            const data = await api(URLS.players);
+            if (data.error) { toast(data.error, 'error'); return; }
+            if (data.players) {
+                playersCache = data.players;
+                renderPlayers();
+            }
+        }
+
+        document.querySelectorAll('.player-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                currentPlayerTab = tab.dataset.ptype;
+                document.querySelectorAll('.player-tab').forEach(t => {
+                    const isAct = t === tab;
+                    t.classList.toggle('bg-panel-accent', isAct);
+                    t.classList.toggle('text-white', isAct);
+                    t.classList.toggle('bg-white/[0.04]', !isAct);
+                    t.classList.toggle('text-zinc-400', !isAct);
+                });
+                renderPlayers();
+            });
+        });
+
+        // ─── Funciones exclusivas de Administrador ─────────────
+        let loadLogs = async () => {};
+        let loadFiles = async () => {};
+        let loadWorlds = async () => {};
+        let loadBackups = async () => {};
+
+        if (IS_ADMIN) {
+            // Agregar jugador
+            document.getElementById('form-add-player').addEventListener('submit', async e => {
+                e.preventDefault();
+                const username = document.getElementById('player-username').value.trim();
+                const reason = document.getElementById('player-reason').value.trim();
+                if (!username) return;
+                const res = await api(URLS.players, 'POST', { action: 'add', username, list_type: currentPlayerTab, reason });
+                if (res.error) { toast(res.error, 'error'); return; }
+                document.getElementById('player-username').value = '';
+                document.getElementById('player-reason').value = '';
+                toast(`${username} agregado correctamente`, 'success');
+                loadPlayers();
+                refreshStatus();
+            });
+
+            // ─── Consola ───────────────────────────────────────
+            const consoleOutput = document.getElementById('console-output');
+            const consoleInput = document.getElementById('console-input');
+            const cmdHistory = [];
+            let historyIdx = -1;
+
+            loadLogs = async function() {
+                const data = await api(URLS.logs);
+                if (data.error) {
+                    consoleOutput.innerHTML = `<div class="text-panel-red">${escapeHtml(data.error)}</div>`;
+                    return;
+                }
+                const colors = {
+                    INFO: 'text-zinc-300',
+                    WARN: 'text-panel-yellow',
+                    ERROR: 'text-panel-red',
+                    CMD: 'text-panel-accent font-semibold',
+                };
+                if (!data.logs || !data.logs.length) {
+                    consoleOutput.innerHTML = '<div class="text-zinc-600">Sin registros todavía.</div>';
+                    return;
+                }
+                consoleOutput.innerHTML = data.logs.map(l => `
+                    <div class="flex gap-2.5">
+                        <span class="text-zinc-600 shrink-0">[${escapeHtml(l.time)}]</span>
+                        <span class="shrink-0 ${colors[l.level] || 'text-zinc-400'}">[${escapeHtml(l.level)}]</span>
+                        <span class="${colors[l.level] || 'text-zinc-300'} break-all">${escapeHtml(l.message)}</span>
+                    </div>
+                `).join('');
+                consoleOutput.scrollTop = consoleOutput.scrollHeight;
+            };
+
+            async function runCommand(cmd) {
+                if (!cmd.trim()) return;
+                cmdHistory.unshift(cmd);
+                historyIdx = -1;
+                const res = await api(URLS.command, 'POST', { command: cmd });
+                if (res.error) toast(res.error, 'error');
+                await loadLogs();
+                await refreshStatus();
+            }
+
+            document.getElementById('btn-console-send').addEventListener('click', () => {
+                const val = consoleInput.value;
+                consoleInput.value = '';
+                runCommand(val);
+            });
+            consoleInput.addEventListener('keydown', e => {
+                if (e.key === 'Enter') {
+                    const val = consoleInput.value;
+                    consoleInput.value = '';
+                    runCommand(val);
+                } else if (e.key === 'ArrowUp' && cmdHistory.length) {
+                    e.preventDefault();
+                    historyIdx = Math.min(cmdHistory.length - 1, historyIdx + 1);
+                    consoleInput.value = cmdHistory[historyIdx];
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    historyIdx = Math.max(-1, historyIdx - 1);
+                    consoleInput.value = historyIdx === -1 ? '' : cmdHistory[historyIdx];
+                }
+            });
+            document.querySelectorAll('.quick-cmd').forEach(btn => {
+                btn.addEventListener('click', () => runCommand(btn.dataset.quickCmd));
+            });
+            document.getElementById('btn-console-refresh').addEventListener('click', loadLogs);
+            document.getElementById('btn-console-clear').addEventListener('click', async () => {
+                await api(URLS.logs, 'DELETE');
+                loadLogs();
+                toast('Consola limpiada', 'info');
+            });
+
+            // ─── Configuración ─────────────────────────────────
+            document.getElementById('form-config').addEventListener('submit', async e => {
+                e.preventDefault();
+                const form = e.target;
+                const payload = {};
+                new FormData(form).forEach((v, k) => { payload[k] = v; });
+                form.querySelectorAll('input[type="checkbox"]').forEach(cb => { payload[cb.name] = cb.checked; });
+
+                const res = await api(URLS.config, 'POST', payload);
+                if (res.ok) {
+                    document.getElementById('server-address').textContent = res.address;
+                    document.getElementById('quick-address').textContent = res.address;
+                    document.getElementById('topbar-server-name').textContent = res.name;
+                    document.getElementById('sidebar-server-name').textContent = res.name;
+                    document.getElementById('hero-server-name').textContent = res.name;
+
+                    const pill = document.getElementById('mode-pill');
+                    const pillText = document.getElementById('mode-pill-text');
+                    if (res.use_remote_agent) {
+                        pill.className = 'hidden md:inline-flex items-center gap-1.5 text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-panel-green/15 text-panel-green border border-panel-green/25';
+                        pillText.textContent = 'AGENTE REAL';
+                    } else {
+                        pill.className = 'hidden md:inline-flex items-center gap-1.5 text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-panel-accent/15 text-panel-accent border border-panel-accent/25';
+                        pillText.textContent = 'MODO LOCAL';
+                    }
+                    toast('Configuración guardada y server.properties actualizado', 'success');
+                    refreshStatus();
+                } else {
+                    toast(res.error || 'No se pudo guardar la configuración', 'error');
+                }
+            });
+
+            // ─── Archivos ──────────────────────────────────────
+            let currentFilePath = null;
+            const filesListEl = document.getElementById('files-list');
+            const fileEditor = document.getElementById('file-editor');
+            const editorFilename = document.getElementById('editor-filename');
+            const btnSaveFile = document.getElementById('btn-save-file');
+            const btnDeleteFile = document.getElementById('btn-delete-file');
+
+            loadFiles = async function() {
+                const data = await api(URLS.files);
+                if (data.error) { toast(data.error, 'error'); return; }
+                const files = data.files || [];
+                if (!files.length) {
+                    filesListEl.innerHTML = '<div class="text-xs text-zinc-600 p-4 text-center">Sin archivos todavía. Iniciá el servidor o creá uno nuevo.</div>';
+                    return;
+                }
+                filesListEl.innerHTML = files.map(f => `
+                    <button data-path="${escapeHtml(f.path)}" data-isdir="${f.is_dir}"
+                            class="file-item w-full text-left px-3 py-2 rounded-xl text-xs font-mono flex items-center justify-between gap-2 transition-colors ${currentFilePath === f.path ? 'bg-panel-accent/20 text-panel-accent border border-panel-accent/30' : 'text-zinc-300 hover:bg-white/[0.04]'}">
+                        <span class="flex items-center gap-2 truncate">
+                            <i class="fa-solid ${f.is_dir ? 'fa-folder text-panel-yellow' : 'fa-file-lines text-zinc-500'}"></i>
+                            <span class="truncate">${escapeHtml(f.path)}</span>
+                        </span>
+                        ${f.is_dir ? '' : `<span class="text-[10px] text-zinc-600 shrink-0">${f.size_bytes} B</span>`}
+                    </button>
+                `).join('');
+
+                filesListEl.querySelectorAll('.file-item').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        if (btn.dataset.isdir === 'true') return;
+                        const path = btn.dataset.path;
+                        const detail = await api(`${URLS.files}?path=${encodeURIComponent(path)}`);
+                        if (detail.error) { toast(detail.error, 'error'); return; }
+                        currentFilePath = detail.path;
+                        editorFilename.textContent = detail.path;
+                        fileEditor.disabled = false;
+                        fileEditor.value = detail.content || '';
+                        btnSaveFile.disabled = false;
+                        btnDeleteFile.classList.remove('hidden');
+                        loadFiles();
+                    });
+                });
+            };
+
+            async function saveCurrentFile() {
+                if (!currentFilePath) return;
+                const res = await api(URLS.files, 'POST', { action: 'save', path: currentFilePath, content: fileEditor.value });
+                if (res.error) { toast(res.error, 'error'); return; }
+                toast(`Archivo ${currentFilePath} guardado`, 'success');
+                loadFiles();
+            }
+
+            btnSaveFile.addEventListener('click', saveCurrentFile);
+            fileEditor.addEventListener('keydown', e => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                    e.preventDefault();
+                    saveCurrentFile();
+                }
+            });
+            document.getElementById('btn-new-file').addEventListener('click', async () => {
+                const path = prompt('Ruta del nuevo archivo (ej: plugins/mi-config.yml):');
+                if (!path || !path.trim()) return;
+                const res = await api(URLS.files, 'POST', { action: 'save', path: path.trim(), content: '# Nuevo archivo creado en GTEHOST\n' });
+                if (res.error) { toast(res.error, 'error'); return; }
+                toast(`Archivo ${path.trim()} creado`, 'success');
+                loadFiles();
+            });
+            btnDeleteFile.addEventListener('click', async () => {
+                if (!currentFilePath || !confirm(`¿Eliminar ${currentFilePath}?`)) return;
+                const res = await api(URLS.files, 'POST', { action: 'delete', path: currentFilePath });
+                if (res.error) { toast(res.error, 'error'); return; }
+                toast(`Archivo ${currentFilePath} eliminado`, 'info');
+                currentFilePath = null;
+                editorFilename.textContent = 'Seleccioná un archivo para editar';
+                fileEditor.value = '';
+                fileEditor.disabled = true;
+                btnSaveFile.disabled = true;
+                btnDeleteFile.classList.add('hidden');
+                loadFiles();
+            });
+
+            // ─── Mundos ────────────────────────────────────────
+            loadWorlds = async function() {
+                const data = await api(URLS.worlds);
+                if (data.error) { toast(data.error, 'error'); return; }
+                const icons = { overworld: 'fa-earth-americas text-panel-green', nether: 'fa-fire text-panel-red', end: 'fa-dragon text-panel-accent', custom: 'fa-cubes text-panel-blue' };
+                const grid = document.getElementById('worlds-grid');
+                const worlds = data.worlds || [];
+                if (!worlds.length) {
+                    grid.innerHTML = '<div class="col-span-full text-center py-12 text-zinc-500 text-sm">Todavía no hay mundos generados. Iniciá el servidor para generar el Overworld.</div>';
+                    return;
+                }
+                grid.innerHTML = worlds.map(w => `
+                    <div class="bg-panel-card border border-white/[0.07] rounded-2xl p-5 flex flex-col justify-between gap-4">
+                        <div>
+                            <div class="flex items-start justify-between gap-2 mb-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-10 h-10 rounded-xl bg-black/50 border border-white/[0.07] flex items-center justify-center">
+                                        <i class="fa-solid ${icons[w.dimension] || icons.custom} text-lg"></i>
+                                    </div>
+                                    <div>
+                                        <div class="font-bold text-sm text-white">${escapeHtml(w.name)}</div>
+                                        <div class="text-[11px] text-zinc-500">${escapeHtml(w.dimension_label)}</div>
+                                    </div>
+                                </div>
+                                ${w.hardcore ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-panel-red/15 text-panel-red border border-panel-red/30">HARDCORE</span>' : ''}
+                            </div>
+                            <div class="space-y-1.5 text-xs bg-black/30 p-3 rounded-xl border border-white/[0.05] font-mono">
+                                <div class="flex justify-between"><span class="text-zinc-500">Seed:</span><span class="text-zinc-200 truncate ml-2">${escapeHtml(w.seed)}</span></div>
+                                <div class="flex justify-between"><span class="text-zinc-500">Tamaño:</span><span class="text-zinc-200">${w.size_mb} MB</span></div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button data-wact="regenerate" data-wid="${escapeHtml(w.id)}" data-wname="${escapeHtml(w.name)}" class="w-act flex-1 text-xs py-2 rounded-xl bg-white/[0.05] hover:bg-panel-accent/20 text-zinc-300 hover:text-panel-accent font-semibold transition-colors">
+                                <i class="fa-solid fa-dice"></i> Regenerar
+                            </button>
+                            <button data-wact="delete" data-wid="${escapeHtml(w.id)}" data-wname="${escapeHtml(w.name)}" class="w-act text-xs px-3 py-2 rounded-xl bg-white/[0.05] hover:bg-panel-red/20 text-zinc-400 hover:text-panel-red transition-colors" title="Eliminar mundo">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+
+                grid.querySelectorAll('.w-act').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        const act = btn.dataset.wact;
+                        const id = btn.dataset.wid;
+                        const name = btn.dataset.wname;
+                        if (act === 'delete' && !confirm(`¿Eliminar el mundo "${name}"?`)) return;
+                        if (act === 'regenerate' && !confirm(`¿Regenerar el mundo "${name}"?`)) return;
+                        const res = await api(URLS.worlds, 'POST', { action: act, id, name });
+                        if (res.error) { toast(res.error, 'error'); return; }
+                        toast(act === 'regenerate' ? `Mundo ${name} listo para regenerarse` : `Mundo ${name} eliminado`, 'info');
+                        loadWorlds();
+                    });
+                });
+            };
+
+            document.getElementById('form-create-world').addEventListener('submit', async e => {
+                e.preventDefault();
+                const res = await api(URLS.worlds, 'POST', {
+                    action: 'create',
+                    name: document.getElementById('world-name').value.trim(),
+                    dimension: document.getElementById('world-dimension').value,
+                    seed: document.getElementById('world-seed').value.trim(),
+                    hardcore: document.getElementById('world-hardcore').checked,
+                });
+                if (res.error) { toast(res.error, 'error'); return; }
+                document.getElementById('world-name').value = '';
+                document.getElementById('world-seed').value = '';
+                document.getElementById('world-hardcore').checked = false;
+                toast('Mundo creado correctamente', 'success');
+                loadWorlds();
+            });
+
+            // ─── Respaldos ─────────────────────────────────────
+            loadBackups = async function() {
+                const data = await api(URLS.backups);
+                if (data.error) { toast(data.error, 'error'); return; }
+                const list = document.getElementById('backups-list');
+                if (!data.backups || !data.backups.length) {
+                    list.innerHTML = `
+                        <div class="text-center py-12 text-zinc-600">
+                            <i class="fa-solid fa-box-archive text-3xl mb-3 block opacity-40"></i>
+                            <p class="text-sm font-medium text-zinc-400">Todavía no hay respaldos creados</p>
+                            <p class="text-xs mt-1">Hacé clic en "Crear Respaldo Ahora" para generar tu primer snapshot.</p>
+                        </div>`;
+                    return;
+                }
+                list.innerHTML = data.backups.map(b => `
+                    <div class="px-6 py-4 flex flex-wrap items-center justify-between gap-3 hover:bg-white/[0.02]">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-panel-accent/15 text-panel-accent flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-file-zipper"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="text-sm font-mono font-semibold text-white truncate">${escapeHtml(b.name)}</div>
+                                <div class="text-[11px] text-zinc-500">${escapeHtml(b.created_at)} • ${b.size_mb} MB • ${escapeHtml(b.backup_type_label)}</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button data-bact="restore" data-bid="${escapeHtml(b.id)}" data-bname="${escapeHtml(b.name)}" class="b-act text-xs px-3 py-1.5 rounded-lg bg-panel-accent/15 hover:bg-panel-accent/30 text-panel-accent font-semibold transition-colors">
+                                <i class="fa-solid fa-clock-rotate-left"></i> Restaurar
+                            </button>
+                            <button data-bact="delete" data-bid="${escapeHtml(b.id)}" data-bname="${escapeHtml(b.name)}" class="b-act text-xs px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-panel-red/20 text-zinc-400 hover:text-panel-red transition-colors">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+
+                list.querySelectorAll('.b-act').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        const act = btn.dataset.bact;
+                        const id = btn.dataset.bid;
+                        const name = btn.dataset.bname;
+                        if (act === 'delete' && !confirm(`¿Eliminar el respaldo "${name}"?`)) return;
+                        if (act === 'restore' && !confirm(`¿Restaurar "${name}" sobre el servidor?`)) return;
+                        const res = await api(URLS.backups, 'POST', { action: act, id, name });
+                        if (res.error) { toast(res.error, 'error'); return; }
+                        toast(act === 'restore' ? 'Respaldo restaurado correctamente' : 'Respaldo eliminado', 'info');
+                        loadBackups();
+                    });
+                });
+            };
+
+            document.getElementById('btn-create-backup').addEventListener('click', async () => {
+                const res = await api(URLS.backups, 'POST', { action: 'create' });
+                if (res.error) { toast(res.error, 'error'); return; }
+                toast('Respaldo generado correctamente', 'success');
+                loadBackups();
+            });
+
+            document.getElementById('toggle-auto-backup').addEventListener('change', async function() {
+                await api(URLS.config, 'POST', { auto_backup: this.checked });
+                toast(this.checked ? 'Respaldos automáticos activados' : 'Respaldos automáticos desactivados', 'info');
+            });
+        }
+
+        // ─── Polling en vivo ───────────────────────────────────
+        refreshStatus();
+        setInterval(() => {
+            refreshStatus();
+            if (IS_ADMIN && activeSection === 'consola') loadLogs();
+        }, 5000);
+    })();
+    </script>
+    <script src="{% static 'dashboard/js/versions.js' %}"></script>
+    <script src="{% static 'dashboard/js/addons.js' %}"></script>
+    <script src="{% static 'dashboard/js/gm.js' %}"></script>
+    <script>
+        bindVersionSelector(
+            document.getElementById('cfg-software'),
+            document.getElementById('cfg-version'),
+            "{{ server.version }}"
+        );
+    </script>
+</body>
+</html>

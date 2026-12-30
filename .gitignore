@@ -1,0 +1,25 @@
+# Entornos virtuales
+venv/
+.venv/
+env/
+
+# Secretos y base de datos local
+.env
+db.sqlite3
+db.sqlite3-journal
+
+# Datos locales de Minecraft y estáticos compilados
+mc_servers/
+staticfiles/
+
+# Python y VS Code
+__pycache__/
+*.py[cod]
+.vscode/
+.DS_Store
+*.log
+
+# Archivos subidos y llaves/backups
+media/
+*.pem
+*.key

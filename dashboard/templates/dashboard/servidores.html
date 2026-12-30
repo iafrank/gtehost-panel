@@ -1,0 +1,305 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GTEHOST | Mis Servidores</title>
+    <link rel="icon" type="image/x-icon" href="{% static 'dashboard/assets/imgs/favicon.ico' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        panel: {
+                            dark: '#09090b',
+                            card: '#141418',
+                            accent: '#8b5cf6',
+                            accentHover: '#7c3aed',
+                            red: '#ef4444',
+                            green: '#22c55e',
+                            yellow: '#eab308',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .bg-grid {
+            background-image:
+                linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-panel-dark bg-grid font-sans antialiased text-white relative">
+
+    <!-- Glow superior -->
+    <div class="fixed top-0 left-1/2 -translate-x-1/2 w-[700px] h-[260px] bg-panel-accent/10 rounded-full blur-[120px] pointer-events-none"></div>
+
+    <!-- BARRA SUPERIOR -->
+    <header class="sticky top-0 w-full h-16 bg-panel-dark/80 backdrop-blur-xl flex items-center justify-between px-6 z-30 border-b border-white/[0.07]">
+        <div class="flex items-center gap-3">
+            <div class="w-9 h-9 bg-gradient-to-br from-panel-accent to-purple-700 rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(139,92,246,0.4)] ring-1 ring-white/20">
+                <i class="fa-solid fa-cube text-white text-sm"></i>
+            </div>
+            <div>
+                <span class="text-lg font-extrabold tracking-widest text-white">GTE<span class="text-panel-accent">HOST</span></span>
+                <span class="hidden sm:inline-block ml-2 text-[10px] font-mono px-2 py-0.5 rounded bg-panel-accent/15 text-panel-accent border border-panel-accent/25">CLUSTER</span>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-4">
+            {% if request.user.is_staff %}
+            <button id="btn-open-modal" class="bg-panel-accent hover:bg-panel-accentHover text-white text-xs font-semibold px-4 py-2 rounded-lg transition-all shadow-[0_0_16px_rgba(139,92,246,0.35)] flex items-center gap-2">
+                <i class="fa-solid fa-plus"></i>
+                <span>Nuevo Servidor</span>
+            </button>
+            <div class="h-6 w-px bg-white/10"></div>
+            {% endif %}
+
+            <div class="flex items-center gap-3">
+                <div class="text-right hidden sm:block">
+                    <div class="font-semibold text-xs text-white">{{ request.user.username }}</div>
+                    <a href="{% url 'salir' %}" class="text-[11px] text-zinc-500 hover:text-panel-red transition-colors">
+                        <i class="fa-solid fa-arrow-right-from-bracket"></i> Cerrar sesión
+                    </a>
+                </div>
+                <div class="w-9 h-9 bg-gradient-to-br from-panel-accent to-purple-800 rounded-full flex items-center justify-center text-white text-xs font-bold ring-2 ring-white/10">
+                    {{ request.user.username|first|upper }}
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="max-w-6xl mx-auto px-6 py-10 relative z-10">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div>
+                <p class="text-xs font-mono uppercase tracking-widest text-panel-accent mb-1">Infraestructura</p>
+                <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">Tus Servidores</h1>
+                <p class="text-sm text-zinc-500 mt-1">Seleccioná una instancia para gestionar el servidor.</p>
+            </div>
+            <div class="flex items-center gap-3 text-xs font-mono text-zinc-400">
+                <span class="px-3 py-1.5 rounded-lg bg-panel-card border border-white/[0.07]">
+                    Total: <strong class="text-white">{{ servidores|length }}</strong>
+                </span>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {% for srv in servidores %}
+            <div class="bg-panel-card/90 border border-white/[0.08] rounded-2xl overflow-hidden shadow-xl hover:border-panel-accent/50 hover:-translate-y-0.5 transition-all flex flex-col justify-between group">
+                <div class="p-6">
+                    <div class="flex justify-between items-start gap-3 mb-5">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-11 h-11 rounded-xl bg-black/50 border border-white/[0.08] flex items-center justify-center shrink-0 group-hover:border-panel-accent/40 transition-colors">
+                                <i class="fa-solid fa-server text-panel-accent text-lg"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <h3 class="text-base font-bold text-white truncate">{{ srv.name }}</h3>
+                                <p class="text-xs text-zinc-500 font-mono truncate">{{ srv.address }}</p>
+                            </div>
+                        </div>
+
+                        {% if srv.status == 'running' %}
+                        <span class="shrink-0 bg-panel-green/10 text-panel-green border border-panel-green/25 text-[10px] font-bold uppercase px-2.5 py-1 rounded-full flex items-center gap-1.5">
+                            <span class="w-1.5 h-1.5 rounded-full bg-panel-green animate-pulse"></span> En línea
+                        </span>
+                        {% else %}
+                        <span class="shrink-0 bg-zinc-800/80 text-zinc-400 border border-white/10 text-[10px] font-bold uppercase px-2.5 py-1 rounded-full flex items-center gap-1.5">
+                            <span class="w-1.5 h-1.5 rounded-full bg-zinc-500"></span> Apagado
+                        </span>
+                        {% endif %}
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 text-xs bg-black/30 rounded-xl p-3.5 border border-white/[0.05]">
+                        <div>
+                            <div class="text-[10px] text-zinc-500 uppercase font-semibold">Software</div>
+                            <div class="font-semibold text-white mt-0.5">{{ srv.software }} {{ srv.version }}</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-zinc-500 uppercase font-semibold">Memoria RAM</div>
+                            <div class="font-mono font-semibold text-white mt-0.5">{{ srv.ram_allocated_gb }} GB</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-zinc-500 uppercase font-semibold">Nodo</div>
+                            <div class="font-mono text-zinc-300 mt-0.5 truncate">{{ srv.node_id }}</div>
+                        </div>
+                        <div>
+                            <div class="text-[10px] text-zinc-500 uppercase font-semibold">Conexión</div>
+                            <div class="font-semibold mt-0.5 {% if srv.use_remote_agent %}text-panel-green{% else %}text-panel-accent{% endif %}">
+                                {% if srv.use_remote_agent %}Agente Debian{% else %}Modo Local{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-black/40 border-t border-white/[0.06] px-5 py-3.5 flex items-center gap-2">
+                    <a href="{% url 'panel_server' srv.id %}" class="flex-1 bg-panel-accent hover:bg-panel-accentHover text-white font-semibold py-2.5 rounded-xl flex justify-center items-center gap-2 transition-colors text-xs">
+                        <i class="fa-solid fa-sliders"></i> Administrar
+                    </a>
+                    {% if request.user.is_staff and servidores|length > 1 %}
+                    <form method="POST" action="{% url 'eliminar_servidor' srv.id %}" onsubmit="return confirm('¿Seguro que querés eliminar {{ srv.name }}? Esta acción no se puede deshacer.');">
+                        {% csrf_token %}
+                        <button type="submit" class="px-3 py-2.5 rounded-xl bg-white/[0.04] hover:bg-panel-red/20 text-zinc-400 hover:text-panel-red border border-white/[0.06] transition-colors text-xs" title="Eliminar servidor">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+
+            {% if request.user.is_staff %}
+            <!-- Tarjeta crear nuevo servidor -->
+            <button id="card-open-modal" type="button" class="bg-panel-card/40 hover:bg-panel-card/70 border border-dashed border-white/15 hover:border-panel-accent/60 rounded-2xl flex flex-col items-center justify-center p-8 text-zinc-500 hover:text-white transition-all min-h-[268px] group">
+                <div class="w-12 h-12 rounded-2xl bg-white/[0.04] group-hover:bg-panel-accent/20 border border-white/10 group-hover:border-panel-accent/40 flex items-center justify-center mb-3 transition-all">
+                    <i class="fa-solid fa-plus text-xl text-zinc-400 group-hover:text-panel-accent"></i>
+                </div>
+                <span class="font-semibold text-sm">Crear Nueva Instancia</span>
+                <span class="text-xs text-zinc-600 mt-1">Paper, Purpur, Fabric, Forge o Vanilla</span>
+            </button>
+            {% endif %}
+        </div>
+
+        {% if request.user.is_staff %}
+        <!-- GESTIÓN DE AMIGOS Y ADMINISTRADORES -->
+        <section class="mt-12 bg-panel-card/90 border border-white/[0.08] rounded-2xl p-6">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+                <div>
+                    <p class="text-[11px] font-mono uppercase tracking-widest text-panel-accent">Accesos al Panel</p>
+                    <h2 class="text-lg font-bold text-white">Amigos &amp; Administradores</h2>
+                    <p class="text-xs text-zinc-500">Los usuarios con rol <strong>Amigo</strong> solo pueden ver estado y prender/apagar servidores.</p>
+                </div>
+            </div>
+
+            <form method="POST" action="{% url 'crear_usuario' %}" class="grid grid-cols-1 sm:grid-cols-4 gap-3 mb-5 bg-black/30 p-3.5 rounded-xl border border-white/[0.06]">
+                {% csrf_token %}
+                <input type="text" name="username" required placeholder="Usuario del amigo" class="bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-panel-accent">
+                <input type="password" name="password" required placeholder="Contraseña" class="bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-panel-accent">
+                <select name="role" class="bg-black/50 border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-panel-accent">
+                    <option value="friend">Amigo (Solo prender/apagar)</option>
+                    <option value="admin">Administrador (Control total)</option>
+                </select>
+                <button type="submit" class="bg-panel-accent hover:bg-panel-accentHover text-white font-semibold py-2 px-4 rounded-xl text-xs transition-colors">
+                    <i class="fa-solid fa-user-plus"></i> Crear Acceso
+                </button>
+            </form>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {% for u in usuarios %}
+                <div class="flex items-center justify-between px-4 py-3 rounded-xl bg-black/35 border border-white/[0.06]">
+                    <div>
+                        <div class="text-sm font-semibold text-white">{{ u.username }}</div>
+                        <div class="text-[10px] font-mono uppercase {% if u.is_staff %}text-panel-accent{% else %}text-zinc-500{% endif %}">
+                            {% if u.is_staff %}Administrador{% else %}Amigo • Operador{% endif %}
+                        </div>
+                    </div>
+                    {% if u.id != request.user.id %}
+                    <form method="POST" action="{% url 'eliminar_usuario' u.id %}" onsubmit="return confirm('¿Quitar acceso a {{ u.username }}?');">
+                        {% csrf_token %}
+                        <button type="submit" class="text-xs px-2.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-panel-red/20 text-zinc-400 hover:text-panel-red transition-colors">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+    </main>
+
+    {% if request.user.is_staff %}
+    <!-- MODAL CREAR SERVIDOR -->
+    <div id="modal-create" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="w-full max-w-md bg-panel-card border border-white/10 rounded-2xl shadow-2xl overflow-hidden">
+            <div class="flex items-center justify-between px-6 py-4 border-b border-white/[0.07]">
+                <h2 class="text-base font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-cube text-panel-accent"></i> Nuevo Servidor de Minecraft
+                </h2>
+                <button type="button" id="btn-close-modal" class="text-zinc-500 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form method="POST" action="{% url 'crear_servidor' %}" class="p-6 space-y-4">
+                {% csrf_token %}
+                <div>
+                    <label class="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">Nombre del Servidor</label>
+                    <input type="text" name="name" required placeholder="Ej: SURVIVAL-AMIGOS" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-panel-accent">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">Software</label>
+                        <select id="create-software" name="software" class="w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-panel-accent">
+                            <option value="Paper">Paper (Plugins)</option>
+                            <option value="Purpur">Purpur (Plugins)</option>
+                            <option value="Fabric">Fabric (Mods)</option>
+                            <option value="Forge">Forge (Mods)</option>
+                            <option value="NeoForge">NeoForge (Mods)</option>
+                            <option value="Vanilla">Vanilla (Oficial)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">Versión</label>
+                        <select id="create-version" name="version" class="w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-panel-accent"></select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">RAM Asignada</label>
+                        <select name="ram_allocated_gb" class="w-full bg-black/50 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-panel-accent">
+                            <option value="2">2 GB</option>
+                            <option value="4" selected>4 GB</option>
+                            <option value="6">6 GB</option>
+                            <option value="8">8 GB</option>
+                            <option value="12">12 GB</option>
+                            <option value="16">16 GB</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-1.5">Puerto</label>
+                        <input type="number" name="port" value="25565" class="w-full bg-black/50 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none focus:border-panel-accent">
+                    </div>
+                </div>
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" id="btn-cancel-modal" class="px-4 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/10 text-zinc-300 text-xs font-semibold transition-colors">Cancelar</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-panel-accent hover:bg-panel-accentHover text-white text-xs font-semibold transition-colors shadow-[0_0_16px_rgba(139,92,246,0.4)]">Crear Servidor</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const modal = document.getElementById('modal-create');
+        const openModal = () => { modal.classList.remove('hidden'); modal.classList.add('flex'); };
+        const closeModal = () => { modal.classList.add('hidden'); modal.classList.remove('flex'); };
+        document.getElementById('btn-open-modal').addEventListener('click', openModal);
+        document.getElementById('card-open-modal').addEventListener('click', openModal);
+        document.getElementById('btn-close-modal').addEventListener('click', closeModal);
+        document.getElementById('btn-cancel-modal').addEventListener('click', closeModal);
+        modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+    </script>
+    <script src="{% static 'dashboard/js/versions.js' %}"></script>
+    <script>
+        bindVersionSelector(
+            document.getElementById('create-software'),
+            document.getElementById('create-version'),
+            '1.21.4'
+        );
+    </script>
+    {% endif %}
+</body>
+</html>

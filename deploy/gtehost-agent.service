@@ -1,0 +1,13 @@
+[Unit]
+Description=GTEHOST Agente de Minecraft (mc_agent.py)
+After=network.target
+
+[Service]
+User=TU_USUARIO
+WorkingDirectory=/home/TU_USUARIO/panel_minecraft/panel_minecraft
+ExecStart=/home/YOUR_USER/gtehost/.venv/bin/python agent/mc_agent.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

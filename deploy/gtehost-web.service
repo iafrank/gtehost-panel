@@ -1,0 +1,13 @@
+[Unit]
+Description=GTEHOST Panel Web (Django + Gunicorn)
+After=network.target
+
+[Service]
+User=TU_USUARIO
+WorkingDirectory=/home/TU_USUARIO/panel_minecraft/panel_minecraft
+ExecStart=/home/YOUR_USER/gtehost/.venv/bin/gunicorn --workers 3 --bind 127.0.0.1:8000 panel_mc.wsgi:application
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
