@@ -676,7 +676,9 @@ def files_ep(server_id):
     if request.method == 'POST':
         body = request.get_json(silent=True) or {}
         action = body.get('action', 'save')
-        rel = (body.get('path') or '').strip()
+        rel = (body.get('path') or '').strip().strip('/')
+        if not rel:
+            return jsonify({'error': 'Ruta inválida.'}), 400
         try:
             target = _safe_path(srv.root, rel)
         except ValueError as e:
@@ -691,6 +693,28 @@ def files_ep(server_id):
             srv.add_log(f'Archivo guardado: {rel}', 'INFO')
             return jsonify({'ok': True})
 
+        if action == 'copy':
+            dest_rel = (body.get('dest') or '').strip().strip('/')
+            if not dest_rel:
+                return jsonify({'error': 'Indicá la ruta de destino.'}), 400
+            try:
+                dest_target = _safe_path(srv.root, dest_rel)
+            except ValueError as e:
+                return jsonify({'error': str(e)}), 400
+            if not target.exists():
+                return jsonify({'error': 'El origen no existe.'}), 404
+            if dest_target.exists():
+                return jsonify({'error': 'Ya existe un archivo o carpeta con ese nombre.'}), 400
+            dest_target.parent.mkdir(parents=True, exist_ok=True)
+            if target.is_dir():
+                if dest_target == target or target in dest_target.parents:
+                    return jsonify({'error': 'No podés copiar una carpeta dentro de sí misma.'}), 400
+                shutil.copytree(target, dest_target)
+            else:
+                shutil.copy2(target, dest_target)
+            srv.add_log(f'Copiado: {rel} -> {dest_rel}', 'INFO')
+            return jsonify({'ok': True, 'path': dest_rel})
+
         if action == 'delete':
             if target == srv.root:
                 return jsonify({'error': 'No se puede borrar la carpeta raíz'}), 400
@@ -701,6 +725,8 @@ def files_ep(server_id):
             srv.add_log(f'Eliminado: {rel}', 'WARN')
             return jsonify({'ok': True})
 
+        return jsonify({'error': 'Acción no soportada.'}), 400
+
     req_path = request.args.get('path')
     if req_path:
         try:
@@ -709,6 +735,9 @@ def files_ep(server_id):
             return jsonify({'error': str(e)}), 400
         if not target.exists() or target.is_dir():
             return jsonify({'error': 'Archivo no encontrado'}), 404
+        binary_exts = {'.jar', '.zip', '.gz', '.tar', '.rar', '.7z', '.png', '.jpg', '.jpeg', '.webp', '.ogg', '.mp3', '.mca', '.dat', '.dat_old', '.nbt', '.bin', '.lock'}
+        if target.suffix.lower() in binary_exts:
+            return jsonify({'error': f'Archivo binario ({target.suffix}): podés copiarlo o eliminarlo, pero no editarlo como texto.'}), 400
         if target.stat().st_size > 2 * 1024 * 1024:
             return jsonify({'error': 'El archivo supera los 2 MB y no se puede editar en el navegador.'}), 400
         return jsonify({
@@ -718,29 +747,35 @@ def files_ep(server_id):
             'updated_at': datetime.fromtimestamp(target.stat().st_mtime).strftime('%d/%m/%Y %H:%M'),
         })
 
-    ignored_dirs = {'libraries', 'versions', 'cache', 'bundler'}
-    results = []
-    for root, dirs, files in os.walk(srv.root):
-        rel_root = Path(root).relative_to(srv.root)
-        depth = len(rel_root.parts)
-        dirs[:] = sorted(d for d in dirs if d not in ignored_dirs and not d.startswith('.'))
-        if depth >= 2:
-            dirs[:] = []
+    req_dir = (request.args.get('dir') or '').strip().strip('/')
+    try:
+        base = _safe_path(srv.root, req_dir) if req_dir else srv.root
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+    if not base.exists() or not base.is_dir():
+        return jsonify({'error': 'Carpeta no encontrada'}), 404
 
-        for d in dirs:
-            results.append({'path': (rel_root / d).as_posix(), 'is_dir': True, 'size_bytes': 0, 'updated_at': ''})
-        for f in sorted(files):
-            if f.startswith('.') or f.endswith('.jar') or f.endswith('.jar.disabled'):
-                continue
-            full = Path(root) / f
-            st = full.stat()
-            results.append({
-                'path': (rel_root / f).as_posix(),
-                'is_dir': False,
-                'size_bytes': st.st_size,
-                'updated_at': datetime.fromtimestamp(st.st_mtime).strftime('%d/%m/%Y %H:%M'),
-            })
-    return jsonify({'files': results})
+    ignored_root_dirs = {'libraries', 'versions', 'cache', 'bundler'}
+    results = []
+    for item in base.iterdir():
+        if item.name.startswith('.'):
+            continue
+        if not req_dir and item.is_dir() and item.name in ignored_root_dirs:
+            continue
+        try:
+            st = item.stat()
+        except OSError:
+            continue
+        is_dir = item.is_dir()
+        results.append({
+            'name': item.name,
+            'path': item.relative_to(srv.root).as_posix(),
+            'is_dir': is_dir,
+            'size_bytes': 0 if is_dir else st.st_size,
+            'updated_at': datetime.fromtimestamp(st.st_mtime).strftime('%d/%m/%Y %H:%M'),
+        })
+    results.sort(key=lambda x: (not x['is_dir'], x['name'].lower()))
+    return jsonify({'dir': req_dir, 'files': results})
 
 
 @app.route('/servers/<int:server_id>/worlds', methods=['GET', 'POST'])

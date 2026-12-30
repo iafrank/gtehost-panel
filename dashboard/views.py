@@ -277,16 +277,30 @@ def api_files(request, server_id):
     if server.use_remote_agent:
         if request.method == 'POST':
             return JsonResponse(mc_api.remote_request(server, 'POST', f'/servers/{server.id}/files', _parse_body(request)))
-        params = {'path': request.GET.get('path')} if request.GET.get('path') else None
-        return JsonResponse(mc_api.remote_request(server, 'GET', f'/servers/{server.id}/files', params=params))
+        params = {}
+        if request.GET.get('path'):
+            params['path'] = request.GET.get('path')
+        if request.GET.get('dir') is not None:
+            params['dir'] = request.GET.get('dir')
+        return JsonResponse(mc_api.remote_request(server, 'GET', f'/servers/{server.id}/files', params=params or None))
 
     if request.method == 'POST':
         body = _parse_body(request)
-        path = (body.get('path') or '').strip().lstrip('/')
+        path = (body.get('path') or '').strip().strip('/')
         if not path:
             return JsonResponse({'error': 'Ruta inválida.'}, status=400)
-        if body.get('action', 'save') == 'delete':
+        act = body.get('action', 'save')
+        if act == 'delete':
             server.files.filter(path=path).delete()
+            server.files.filter(path__startswith=path + '/').delete()
+        elif act == 'copy':
+            dest = (body.get('dest') or '').strip().strip('/')
+            if not dest:
+                return JsonResponse({'error': 'Ruta de destino inválida.'}, status=400)
+            src = server.files.filter(path=path).first()
+            if not src:
+                return JsonResponse({'error': 'Archivo no encontrado.'}, status=404)
+            ServerFile.objects.update_or_create(server=server, path=dest, defaults={'is_dir': src.is_dir, 'content': src.content})
         else:
             ServerFile.objects.update_or_create(server=server, path=path, defaults={'is_dir': bool(body.get('is_dir')), 'content': str(body.get('content', ''))})
         return JsonResponse({'ok': True})
@@ -296,8 +310,23 @@ def api_files(request, server_id):
         f = get_object_or_404(ServerFile, server=server, path=path)
         return JsonResponse({'path': f.path, 'is_dir': f.is_dir, 'content': f.content, 'updated_at': timezone.localtime(f.updated_at).strftime('%d/%m/%Y %H:%M')})
 
-    files = [{'id': f.id, 'path': f.path, 'is_dir': f.is_dir, 'size_bytes': len(f.content.encode('utf-8')), 'updated_at': timezone.localtime(f.updated_at).strftime('%d/%m/%Y %H:%M')} for f in server.files.all()]
-    return JsonResponse({'files': files})
+    req_dir = (request.GET.get('dir') or '').strip().strip('/')
+    prefix = f'{req_dir}/' if req_dir else ''
+    items = {}
+    for f in server.files.all():
+        if prefix and not f.path.startswith(prefix):
+            continue
+        rem = f.path[len(prefix):] if prefix else f.path
+        if not rem:
+            continue
+        if '/' in rem:
+            sub = rem.split('/', 1)[0]
+            sub_path = f'{prefix}{sub}'
+            items.setdefault(sub_path, {'name': sub, 'path': sub_path, 'is_dir': True, 'size_bytes': 0, 'updated_at': ''})
+        else:
+            items[f.path] = {'id': f.id, 'name': rem, 'path': f.path, 'is_dir': f.is_dir, 'size_bytes': 0 if f.is_dir else len(f.content.encode('utf-8')), 'updated_at': timezone.localtime(f.updated_at).strftime('%d/%m/%Y %H:%M')}
+    files = sorted(items.values(), key=lambda x: (not x['is_dir'], x['name'].lower()))
+    return JsonResponse({'dir': req_dir, 'files': files})
 
 
 # ─── API: Mundos (solo Admin) ────────────────────────────────────────

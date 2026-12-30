@@ -551,12 +551,18 @@
         <section id="section-archivos" class="section-panel p-5 lg:p-6 max-w-7xl mx-auto hidden">
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 <div class="lg:col-span-4 bg-panel-card border border-white/[0.07] rounded-2xl overflow-hidden flex flex-col">
-                    <div class="px-4 py-3.5 border-b border-white/[0.07] bg-black/30 flex items-center justify-between">
+                    <div class="px-4 py-3.5 border-b border-white/[0.07] bg-black/30 flex items-center justify-between gap-2">
                         <span class="text-xs font-bold uppercase tracking-wider text-zinc-300">Explorador</span>
-                        <button id="btn-new-file" class="text-[11px] bg-panel-accent/15 hover:bg-panel-accent/25 text-panel-accent px-2.5 py-1 rounded-lg border border-panel-accent/25 font-semibold transition-colors">
-                            <i class="fa-solid fa-file-circle-plus"></i> Nuevo
-                        </button>
+                        <div class="flex items-center gap-1.5">
+                            <button id="btn-new-dir" title="Nueva carpeta" class="text-[11px] bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 px-2 py-1 rounded-lg border border-white/10 font-semibold transition-colors">
+                                <i class="fa-solid fa-folder-plus"></i>
+                            </button>
+                            <button id="btn-new-file" class="text-[11px] bg-panel-accent/15 hover:bg-panel-accent/25 text-panel-accent px-2.5 py-1 rounded-lg border border-panel-accent/25 font-semibold transition-colors">
+                                <i class="fa-solid fa-file-circle-plus"></i> Nuevo
+                            </button>
+                        </div>
                     </div>
+                    <div id="files-breadcrumb" class="px-3 py-2 border-b border-white/[0.05] bg-black/20 flex items-center gap-1 text-[11px] font-mono text-zinc-400 overflow-x-auto"></div>
                     <div id="files-list" class="p-2.5 space-y-1 max-h-[520px] overflow-y-auto"></div>
                 </div>
 
@@ -1465,35 +1471,107 @@
 
             // ─── Archivos ──────────────────────────────────────
             let currentFilePath = null;
+            let currentDir = '';
             const filesListEl = document.getElementById('files-list');
+            const filesBreadcrumbEl = document.getElementById('files-breadcrumb');
             const fileEditor = document.getElementById('file-editor');
             const editorFilename = document.getElementById('editor-filename');
             const btnSaveFile = document.getElementById('btn-save-file');
             const btnDeleteFile = document.getElementById('btn-delete-file');
 
-            loadFiles = async function() {
-                const data = await api(URLS.files);
+            function formatFileSize(bytes) {
+                if (bytes < 1024) return `${bytes} B`;
+                if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+                return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+            }
+
+            function suggestCopyPath(path, isDir) {
+                const idx = path.lastIndexOf('/');
+                const dir = idx >= 0 ? path.slice(0, idx + 1) : '';
+                const name = idx >= 0 ? path.slice(idx + 1) : path;
+                if (isDir) return `${dir}${name}_copia`;
+                const dot = name.lastIndexOf('.');
+                return dot > 0 ? `${dir}${name.slice(0, dot)}_copia${name.slice(dot)}` : `${dir}${name}_copia`;
+            }
+
+            function resetEditor() {
+                currentFilePath = null;
+                editorFilename.textContent = 'Seleccioná un archivo para editar';
+                fileEditor.value = '';
+                fileEditor.disabled = true;
+                btnSaveFile.disabled = true;
+                btnDeleteFile.classList.add('hidden');
+            }
+
+            function renderBreadcrumb() {
+                const parts = currentDir ? currentDir.split('/') : [];
+                let html = `<button data-dir="" class="bc-btn hover:text-white ${!currentDir ? 'text-panel-accent font-semibold' : ''}">/</button>`;
+                let acc = '';
+                parts.forEach((p, i) => {
+                    acc = acc ? `${acc}/${p}` : p;
+                    const isLast = i === parts.length - 1;
+                    html += `<span class="text-zinc-600">/</span><button data-dir="${escapeHtml(acc)}" class="bc-btn hover:text-white truncate ${isLast ? 'text-panel-accent font-semibold' : ''}">${escapeHtml(p)}</button>`;
+                });
+                filesBreadcrumbEl.innerHTML = html;
+                filesBreadcrumbEl.querySelectorAll('.bc-btn').forEach(b => {
+                    b.addEventListener('click', () => loadFiles(b.dataset.dir));
+                });
+            }
+
+            loadFiles = async function(dir) {
+                if (typeof dir === 'string') currentDir = dir.replace(/^\/+|\/+$/g, '');
+                renderBreadcrumb();
+                const data = await api(`${URLS.files}?dir=${encodeURIComponent(currentDir)}`);
                 if (data.error) { toast(data.error, 'error'); return; }
                 const files = data.files || [];
-                if (!files.length) {
-                    filesListEl.innerHTML = '<div class="text-xs text-zinc-600 p-4 text-center">Sin archivos todavía. Iniciá el servidor o creá uno nuevo.</div>';
-                    return;
+                const parentDir = currentDir.includes('/') ? currentDir.slice(0, currentDir.lastIndexOf('/')) : '';
+
+                let html = '';
+                if (currentDir) {
+                    html += `
+                        <button id="btn-dir-up" class="w-full text-left px-3 py-2 rounded-xl text-xs font-mono flex items-center gap-2 text-zinc-400 hover:bg-white/[0.04] hover:text-white transition-colors">
+                            <i class="fa-solid fa-turn-up text-panel-yellow"></i>
+                            <span>.. (volver)</span>
+                        </button>`;
                 }
-                filesListEl.innerHTML = files.map(f => `
-                    <button data-path="${escapeHtml(f.path)}" data-isdir="${f.is_dir}"
-                            class="file-item w-full text-left px-3 py-2 rounded-xl text-xs font-mono flex items-center justify-between gap-2 transition-colors ${currentFilePath === f.path ? 'bg-panel-accent/20 text-panel-accent border border-panel-accent/30' : 'text-zinc-300 hover:bg-white/[0.04]'}">
-                        <span class="flex items-center gap-2 truncate">
-                            <i class="fa-solid ${f.is_dir ? 'fa-folder text-panel-yellow' : 'fa-file-lines text-zinc-500'}"></i>
-                            <span class="truncate">${escapeHtml(f.path)}</span>
-                        </span>
-                        ${f.is_dir ? '' : `<span class="text-[10px] text-zinc-600 shrink-0">${f.size_bytes} B</span>`}
-                    </button>
-                `).join('');
+
+                if (!files.length) {
+                    html += '<div class="text-xs text-zinc-600 p-4 text-center">Carpeta vacía. Creá un archivo o subcarpeta nueva.</div>';
+                } else {
+                    html += files.map(f => {
+                        const label = f.name || f.path.split('/').pop();
+                        const active = currentFilePath === f.path;
+                        return `
+                        <div class="group w-full px-2 py-1.5 rounded-xl text-xs font-mono flex items-center justify-between gap-1.5 transition-colors ${active ? 'bg-panel-accent/20 text-panel-accent border border-panel-accent/30' : 'text-zinc-300 hover:bg-white/[0.04]'}">
+                            <button data-path="${escapeHtml(f.path)}" data-isdir="${f.is_dir}" class="file-item flex-1 min-w-0 text-left flex items-center gap-2 py-0.5">
+                                <i class="fa-solid ${f.is_dir ? 'fa-folder text-panel-yellow' : 'fa-file-lines text-zinc-500'} shrink-0"></i>
+                                <span class="truncate">${escapeHtml(label)}</span>
+                            </button>
+                            <div class="flex items-center gap-1 shrink-0">
+                                ${f.is_dir ? '' : `<span class="text-[10px] text-zinc-600 mr-1">${formatFileSize(f.size_bytes)}</span>`}
+                                <button data-path="${escapeHtml(f.path)}" data-isdir="${f.is_dir}" title="Copiar / Duplicar" class="file-copy-btn opacity-40 group-hover:opacity-100 hover:text-panel-accent p-1 rounded transition-all">
+                                    <i class="fa-regular fa-copy text-[11px]"></i>
+                                </button>
+                                <button data-path="${escapeHtml(f.path)}" data-isdir="${f.is_dir}" title="Eliminar" class="file-del-btn opacity-40 group-hover:opacity-100 hover:text-panel-red p-1 rounded transition-all">
+                                    <i class="fa-solid fa-trash text-[11px]"></i>
+                                </button>
+                            </div>
+                        </div>`;
+                    }).join('');
+                }
+
+                filesListEl.innerHTML = html;
+
+                const upBtn = document.getElementById('btn-dir-up');
+                if (upBtn) upBtn.addEventListener('click', () => loadFiles(parentDir));
 
                 filesListEl.querySelectorAll('.file-item').forEach(btn => {
                     btn.addEventListener('click', async () => {
-                        if (btn.dataset.isdir === 'true') return;
                         const path = btn.dataset.path;
+                        if (btn.dataset.isdir === 'true') {
+                            loadFiles(path);
+                            return;
+                        }
                         const detail = await api(`${URLS.files}?path=${encodeURIComponent(path)}`);
                         if (detail.error) { toast(detail.error, 'error'); return; }
                         currentFilePath = detail.path;
@@ -1502,7 +1580,37 @@
                         fileEditor.value = detail.content || '';
                         btnSaveFile.disabled = false;
                         btnDeleteFile.classList.remove('hidden');
-                        loadFiles();
+                        loadFiles(currentDir);
+                    });
+                });
+
+                filesListEl.querySelectorAll('.file-copy-btn').forEach(btn => {
+                    btn.addEventListener('click', async e => {
+                        e.stopPropagation();
+                        const srcPath = btn.dataset.path;
+                        const isDir = btn.dataset.isdir === 'true';
+                        const dest = prompt(`Copiar "${srcPath}" hacia:`, suggestCopyPath(srcPath, isDir));
+                        if (!dest || !dest.trim()) return;
+                        const res = await api(URLS.files, 'POST', { action: 'copy', path: srcPath, dest: dest.trim() });
+                        if (res.error) { toast(res.error, 'error'); return; }
+                        toast(`Copiado en ${dest.trim()}`, 'success');
+                        loadFiles(currentDir);
+                    });
+                });
+
+                filesListEl.querySelectorAll('.file-del-btn').forEach(btn => {
+                    btn.addEventListener('click', async e => {
+                        e.stopPropagation();
+                        const targetPath = btn.dataset.path;
+                        const isDir = btn.dataset.isdir === 'true';
+                        if (!confirm(`¿Eliminar ${isDir ? 'la carpeta completa ' : ''}${targetPath}?`)) return;
+                        const res = await api(URLS.files, 'POST', { action: 'delete', path: targetPath });
+                        if (res.error) { toast(res.error, 'error'); return; }
+                        toast(`Eliminado: ${targetPath}`, 'info');
+                        if (currentFilePath === targetPath || (isDir && currentFilePath && currentFilePath.startsWith(targetPath + '/'))) {
+                            resetEditor();
+                        }
+                        loadFiles(currentDir);
                     });
                 });
             };
@@ -1512,7 +1620,7 @@
                 const res = await api(URLS.files, 'POST', { action: 'save', path: currentFilePath, content: fileEditor.value });
                 if (res.error) { toast(res.error, 'error'); return; }
                 toast(`Archivo ${currentFilePath} guardado`, 'success');
-                loadFiles();
+                loadFiles(currentDir);
             }
 
             btnSaveFile.addEventListener('click', saveCurrentFile);
@@ -1523,25 +1631,32 @@
                 }
             });
             document.getElementById('btn-new-file').addEventListener('click', async () => {
-                const path = prompt('Ruta del nuevo archivo (ej: plugins/mi-config.yml):');
-                if (!path || !path.trim()) return;
-                const res = await api(URLS.files, 'POST', { action: 'save', path: path.trim(), content: '# Nuevo archivo creado en GTEHOST\n' });
+                const name = prompt(`Nombre del nuevo archivo${currentDir ? ' en ' + currentDir + '/' : ''} (ej: config.yml):`);
+                if (!name || !name.trim()) return;
+                const clean = name.trim().replace(/^\/+/, '');
+                const fullPath = currentDir ? `${currentDir}/${clean}` : clean;
+                const res = await api(URLS.files, 'POST', { action: 'save', path: fullPath, content: '# Nuevo archivo creado en GTEHOST\n' });
                 if (res.error) { toast(res.error, 'error'); return; }
-                toast(`Archivo ${path.trim()} creado`, 'success');
-                loadFiles();
+                toast(`Archivo ${fullPath} creado`, 'success');
+                loadFiles(currentDir);
+            });
+            document.getElementById('btn-new-dir').addEventListener('click', async () => {
+                const name = prompt(`Nombre de la nueva carpeta${currentDir ? ' en ' + currentDir + '/' : ''}:`);
+                if (!name || !name.trim()) return;
+                const clean = name.trim().replace(/^\/+|\/+$/g, '');
+                const fullPath = currentDir ? `${currentDir}/${clean}` : clean;
+                const res = await api(URLS.files, 'POST', { action: 'save', path: fullPath, is_dir: true });
+                if (res.error) { toast(res.error, 'error'); return; }
+                toast(`Carpeta ${fullPath} creada`, 'success');
+                loadFiles(currentDir);
             });
             btnDeleteFile.addEventListener('click', async () => {
                 if (!currentFilePath || !confirm(`¿Eliminar ${currentFilePath}?`)) return;
                 const res = await api(URLS.files, 'POST', { action: 'delete', path: currentFilePath });
                 if (res.error) { toast(res.error, 'error'); return; }
                 toast(`Archivo ${currentFilePath} eliminado`, 'info');
-                currentFilePath = null;
-                editorFilename.textContent = 'Seleccioná un archivo para editar';
-                fileEditor.value = '';
-                fileEditor.disabled = true;
-                btnSaveFile.disabled = true;
-                btnDeleteFile.classList.add('hidden');
-                loadFiles();
+                resetEditor();
+                loadFiles(currentDir);
             });
 
             // ─── Mundos ────────────────────────────────────────
