@@ -34,8 +34,8 @@ JAVA_DEFAULT_BIN = os.getenv('JAVA_BIN', 'java').strip() or 'java'
 BASE_DIR.mkdir(parents=True, exist_ok=True)
 BACKUPS_DIR.mkdir(parents=True, exist_ok=True)
 
-JOIN_RE = re.compile(r':\s+([A-Za-z0-9_]{3,16}) joined the game')
-LEFT_RE = re.compile(r':\s+([A-Za-z0-9_]{3,16}) left the game')
+JOIN_RE = re.compile(r'\]:\s+(?:(?:\x1b\[[0-9;]*m|\xa7.|\[[^\]]+\]\s*)*)([A-Za-z0-9_]{3,16})(?:\s+joined the game|\[/[^\]]+\]\s+logged in with entity id)')
+LEFT_RE = re.compile(r'\]:\s+(?:(?:\x1b\[[0-9;]*m|\xa7.|\[[^\]]+\]\s*)*)([A-Za-z0-9_]{3,16})\s+(?:left the game|lost connection:)')
 DONE_RE = re.compile(r'Done \([\d.,]+s\)! For help, type "help"')
 
 
