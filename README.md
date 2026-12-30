@@ -8,10 +8,10 @@ A full-stack web control panel and decoupled Linux node agent built with **Djang
 
 ```mermaid
 flowchart LR
-    User[Browser / Admin] -->|HTTPS via Tailscale| Web[Django 5 + Gunicorn<br/>Control Plane]
-    Web -->|REST API + Bearer Token| Agent[Flask + psutil<br/>Node Agent]
-    Agent -->|Subprocess + Stdin/Stdout| JVM[Managed Server Instances<br/>Temurin Java 8 / 17 / 21]
-    Agent -->|Sandboxed I/O| FS[(Linux Filesystem<br/>Worlds / Mods / Backups)]
+    User["Browser / Admin"] -->|HTTPS via Tailscale| Web["Django 5 + Gunicorn<br/>Control Plane"]
+    Web -->|REST API + Bearer Token| Agent["Flask + psutil<br/>Node Agent"]
+    Agent -->|Subprocess + Stdin/Stdout| JVM["Managed Server Instances<br/>Temurin Java 8 / 17 / 21"]
+    Agent -->|Sandboxed I/O| FS[("Linux Filesystem<br/>Worlds / Mods / Backups")]
 ```
 
 * **Control Plane (`panel_mc/`, `dashboard/`):** Multi-server web dashboard, user management, configuration generator (`server.properties`), scheduled tasks, mod presets, and REST proxy endpoints.
@@ -29,7 +29,18 @@ flowchart LR
 * **Production Linux Setup:** Ready-to-use `systemd` service units (`deploy/gtehost-web.service`, `deploy/gtehost-agent.service`) and WhiteNoise static asset serving.
 
 ---
+## Screenshots
 
+### Control Panel & Real-Time Telemetry
+![Control Panel](screenshots/Dashboard.png)
+
+### Live Console & Server Management
+![Live Console](screenshots/Console.png)
+
+### Addon Manager & Modrinth Integration
+![Addon Manager](screenshots/Addons.png)
+
+---
 ## Tech Stack
 
 | Layer | Technologies |
